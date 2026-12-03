@@ -43,3 +43,42 @@ func TestCriticalRoutesRegistered(t *testing.T) {
 		}
 	}
 }
+
+// TestAdminEditRoutesCarryTable guards against the regression where the
+// /api/admins/*-edit/{id} routes were registered with an empty Table field,
+// which made crud.go look up CRUD.Definitions[""] and fail with
+// "invalid field: table" (HTTP 500). Each route must carry the correct table
+// name so the edit action queries the right resource.
+func TestAdminEditRoutesCarryTable(t *testing.T) {
+	h := New(nil, catalog.Service{}, identity.Service{}, identity.ResetService{}, nil, roles.Service{}, config.Config{}, time.Minute)
+	wants := map[string]string{
+		"/api/admins/adminEdit/{id}":            "admins",
+		"/api/admins/banner-edit/{id}":          "banner",
+		"/api/admins/made-edit/{id}":            "made",
+		"/api/admins/brand-edit/{id}":           "brands",
+		"/api/admins/edit-product/{id}":         "product",
+		"/api/admins/edit-promotion/{id}":       "promotions",
+		"/api/admins/edit-pressrelease/{id}":    "press_releases",
+		"/api/admins/edit-project/{id}":         "projects",
+		"/api/admins/edit-catalog/{id}":         "catalogs",
+		"/api/admins/logo-edit/{id}":            "logos",
+	}
+	for pattern, table := range wants {
+		found := false
+		for _, actual := range h.Routes {
+			if actual.Method == http.MethodGet && actual.Pattern == pattern {
+				found = true
+				if actual.Table != table {
+					t.Errorf("route %s has Table=%q, want %q", pattern, actual.Table, table)
+				}
+				if actual.Action != "edit" {
+					t.Errorf("route %s has Action=%q, want %q", pattern, actual.Action, "edit")
+				}
+				break
+			}
+		}
+		if !found {
+			t.Errorf("route %s not found", pattern)
+		}
+	}
+}

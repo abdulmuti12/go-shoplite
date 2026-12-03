@@ -70,22 +70,22 @@ func (h *Handler) resource(path, table, auth string, readonly bool) {
 func (h *Handler) register() {
 	h.add("GET", "/api/check-route", "", "ok", "")
 	h.add("GET", "/api/admins/check-route", "", "ok", "")
-	for _, r := range []struct{ method, path, action, auth string }{
-		{"POST", "login", "admin-login", ""}, {"POST", "forgot_password", "forgot-password", ""}, {"POST", "reset_password", "reset-password", ""},
-		{"GET", "active-logo", "active-logo", ""}, {"GET", "me", "admin-me", "admin"},
-		{"POST", "change-password", "change-password", "admin"}, {"POST", "logout", "logout", "admin"},
-		{"GET", "get-role", "get-role", "admin"}, {"GET", "get-menu", "get-menu", "admin"},
-		{"GET", "get-edit-role/{id}", "role-edit", "admin"}, {"GET", "adminEdit/{id}", "edit", "admin"},
-		{"GET", "banner-edit/{id}", "edit", "admin"}, {"GET", "made-edit/{id}", "edit", "admin"},
-		{"GET", "brand-edit/{id}", "edit", "admin"}, {"GET", "edit-product/{id}", "edit", "admin"},
-		{"GET", "edit-promotion/{id}", "edit", "admin"}, {"GET", "edit-pressrelease/{id}", "edit", "admin"},
-		{"GET", "edit-project/{id}", "edit", "admin"}, {"GET", "edit-catalog/{id}", "edit", "admin"},
-		{"GET", "logo-edit/{id}", "edit", "admin"}, {"GET", "get-category", "get-category", "admin"},
-		{"GET", "get-brand", "get-brand", "admin"}, {"GET", "get-material", "get-material", "admin"},
-		{"GET", "dashboard", "dashboard", "admin"}, {"GET", "users", "users", "admin"},
-		{"GET", "settings", "settings", "admin"}, {"PATCH", "logo/{id}/set-active", "logo-set-active", "admin"},
+	for _, r := range []struct{ method, path, table, action, auth string }{
+		{"POST", "login", "", "admin-login", ""}, {"POST", "forgot_password", "", "forgot-password", ""}, {"POST", "reset_password", "", "reset-password", ""},
+		{"GET", "active-logo", "", "active-logo", ""}, {"GET", "me", "", "admin-me", "admin"},
+		{"POST", "change-password", "", "change-password", "admin"}, {"POST", "logout", "", "logout", "admin"},
+		{"GET", "get-role", "", "get-role", "admin"}, {"GET", "get-menu", "", "get-menu", "admin"},
+		{"GET", "get-edit-role/{id}", "", "role-edit", "admin"}, {"GET", "adminEdit/{id}", "admins", "edit", "admin"},
+		{"GET", "banner-edit/{id}", "banner", "edit", "admin"}, {"GET", "made-edit/{id}", "made", "edit", "admin"},
+		{"GET", "brand-edit/{id}", "brands", "edit", "admin"}, {"GET", "edit-product/{id}", "product", "edit", "admin"},
+		{"GET", "edit-promotion/{id}", "promotions", "edit", "admin"}, {"GET", "edit-pressrelease/{id}", "press_releases", "edit", "admin"},
+		{"GET", "edit-project/{id}", "projects", "edit", "admin"}, {"GET", "edit-catalog/{id}", "catalogs", "edit", "admin"},
+		{"GET", "logo-edit/{id}", "logos", "edit", "admin"}, {"GET", "get-category", "", "get-category", "admin"},
+		{"GET", "get-brand", "", "get-brand", "admin"}, {"GET", "get-material", "", "get-material", "admin"},
+		{"GET", "dashboard", "", "dashboard", "admin"}, {"GET", "users", "", "users", "admin"},
+		{"GET", "settings", "", "settings", "admin"}, {"PATCH", "logo/{id}/set-active", "", "logo-set-active", "admin"},
 	} {
-		h.add(r.method, "/api/admins/"+r.path, "", r.action, r.auth)
+		h.add(r.method, "/api/admins/"+r.path, r.table, r.action, r.auth)
 	}
 	for _, x := range []struct {
 		path, table string

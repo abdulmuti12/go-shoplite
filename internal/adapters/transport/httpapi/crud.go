@@ -125,6 +125,21 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 			}
 			body["id"] = 1000000 + int(binary.BigEndian.Uint32(buf[:])%9000000)
 		}
+		if table == "product" {
+			// stock must be an integer; coerce numeric strings and default to 0 when missing/invalid.
+			switch v := body["stock"].(type) {
+			case float64:
+				body["stock"] = int64(v)
+			case string:
+				if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+					body["stock"] = n
+				} else {
+					body["stock"] = int64(0)
+				}
+			case nil:
+				body["stock"] = int64(0)
+			}
+		}
 		// Internal-only fields are processed as relations, not sent as product columns.
 		menuIDs, roleIDs, productMadeIDs := ids(body["menus"]), ids(body["role_id"]), ids(body["made_ids"])
 		_, hasRoles := body["role_id"]
