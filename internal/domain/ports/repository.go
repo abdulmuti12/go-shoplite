@@ -2,9 +2,16 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/entity"
 	"time"
 )
+
+var ErrCustomerAddressNotFound = errors.New("customer address not found")
+
+type CustomerAddressWriter interface {
+	SaveCustomerAddress(ctx context.Context, customerID, addressID uint64, values map[string]any) (map[string]any, error)
+}
 
 type Query struct {
 	Table         string

@@ -9,6 +9,7 @@ import (
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/checkout"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/crud"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/identity"
+	"github.com/theluxuryasia/api-backend-lap-go/internal/application/regions"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/roles"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/entity"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/ports"
@@ -25,18 +26,20 @@ import (
 
 type Route struct{ Method, Pattern, Table, Action, Auth string }
 type Handler struct {
-	CRUD     *crud.Service
-	Catalog  catalog.Service
-	Checkout checkout.Repository
-	Identity identity.Service
-	Reset    identity.ResetService
-	Content  ports.Content
-	Roles    roles.Service
-	Config   config.Config
-	Upload   storage.Files
-	Routes   []Route
-	byMethod map[string][]Route // pre-indexed router: O(matched-method routes), not O(all routes)
-	Cache    *cache.Cache
+	CRUD      *crud.Service
+	Catalog   catalog.Service
+	Checkout  checkout.Repository
+	Identity  identity.Service
+	Regions   regions.Repository
+	Addresses ports.CustomerAddressWriter
+	Reset     identity.ResetService
+	Content   ports.Content
+	Roles     roles.Service
+	Config    config.Config
+	Upload    storage.Files
+	Routes    []Route
+	byMethod  map[string][]Route // pre-indexed router: O(matched-method routes), not O(all routes)
+	Cache     *cache.Cache
 }
 
 func New(c *crud.Service, cat catalog.Service, i identity.Service, reset identity.ResetService, content ports.Content, roles roles.Service, cfg config.Config, ttl time.Duration) *Handler {
@@ -135,7 +138,7 @@ func (h *Handler) register() {
 		{"GET", "get-province", "get-province"}, {"POST", "get-city", "get-city"},
 		{"POST", "get-districts", "get-districts"}, {"POST", "get-subdistrict", "get-subdistrict"},
 		{"POST", "get-postal-code", "get-postal-code"}, {"POST", "create-address", "create-address"},
-		{"GET", "get-addresses", "get-addresses"}, {"POST", "delete-address", "delete-address"},
+		{"GET", "get-addresses", "get-addresses"}, {"POST", "update-address", "update-address"}, {"POST", "delete-address", "delete-address"},
 		{"POST", "checkout", "checkout"}, {"GET", "checkout/{id}", "checkout-receipt"},
 		{"GET", "project/list", "project-list"}, {"GET", "contact_us/{id}", "contact-legacy"},
 	} {

@@ -282,55 +282,12 @@ func (h *Handler) special(w http.ResponseWriter, r *http.Request, route Route, a
 	case "get-province", "get-city", "get-districts", "get-subdistrict", "get-postal-code":
 		h.location(w, r, act)
 		return
-	case "create-address", "get-addresses", "delete-address":
+	case "create-address", "get-addresses", "update-address", "delete-address":
 		h.address(w, r, act)
 		return
 	default:
 		writeErr(w, 404, "Not Found", fmt.Sprintf("Handler not implemented for %s", act))
 	}
-}
-func (h *Handler) location(w http.ResponseWriter, r *http.Request, act string) {
-	table := "master_province"
-	filters := map[string]any{}
-	first := false
-	if act != "get-province" {
-		body, e := parseJSON(r)
-		if e != nil {
-			writeErr(w, 422, "Validation Error", e.Error())
-			return
-		}
-		switch act {
-		case "get-city":
-			table = "master_city"
-			filters["prov_id"] = body["prov_id"]
-		case "get-districts":
-			table = "master_district"
-			filters["city_id"] = body["city_id"]
-		case "get-subdistrict":
-			table = "master_subdistrict"
-			filters["dis_id"] = body["dis_id"]
-		case "get-postal-code":
-			table = "master_postal_code"
-			first = true
-			for _, k := range []string{"prov_id", "city_id", "dis_id", "subdis_id"} {
-				filters[k] = body[k]
-			}
-		}
-	}
-	rows, e := h.CRUD.Repo.All(r.Context(), table, filters)
-	if e != nil {
-		h.handleError(w, e)
-		return
-	}
-	if first {
-		if len(rows) == 0 {
-			success(w, nil, "Success Load Data")
-		} else {
-			success(w, rows[0], "Success Load Data")
-		}
-		return
-	}
-	success(w, rows, "Success Load Data")
 }
 func (h *Handler) address(w http.ResponseWriter, r *http.Request, act string) {
 	ctx := r.Context()
@@ -367,32 +324,7 @@ func (h *Handler) address(w http.ResponseWriter, r *http.Request, act string) {
 		success(w, nil, "Address deleted")
 		return
 	}
-	for _, k := range []string{"recipient_name", "phone", "address_line", "province_id", "province_name", "city_id", "city_name", "district_id", "district_name", "subdistrict_id", "subdistrict_name", "postal_code"} {
-		if str(body[k]) == "" {
-			writeErr(w, 422, "Validation Error", k+" wajib diisi")
-			return
-		}
-	}
-	body["user_id"] = id
-	if str(body["is_default"]) == "true" { // per-user default reset via service: avoid scope-less update
-		old, e := h.CRUD.Repo.All(ctx, "addresses", map[string]any{"user_id": id})
-		if e != nil {
-			h.handleError(w, e)
-			return
-		}
-		for _, a := range old {
-			if _, e = h.CRUD.Save(ctx, "addresses", uintID(a["id"]), map[string]any{"is_default": false}); e != nil {
-				h.handleError(w, e)
-				return
-			}
-		}
-	}
-	row, e := h.CRUD.Save(ctx, "addresses", nil, body)
-	if e != nil {
-		h.handleError(w, e)
-		return
-	}
-	success(w, row, "Address created successfully")
+	h.saveAddress(w, r, act == "update-address", body)
 }
 
 // setHeaderCache sets HTTP cache-control headers for the given response.

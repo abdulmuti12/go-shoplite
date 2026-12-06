@@ -50,6 +50,7 @@ Kirim `Accept: application/json`. Untuk `POST` pada panduan ini, kirim `Content-
 | `POST` | `/api/customers/get-postal-code` | JWT | `{"prov_id":31,"city_id":3171,"dis_id":3171060,"subdis_id":3171060001}` | `{postal_id, postal_code, prov_id, city_id, dis_id, subdis_id}` atau `null` |
 | `POST` | `/api/customers/create-address` | JWT | Objek alamat seperti contoh di bawah | Objek alamat yang disimpan, termasuk `id` dan `user_id` |
 | `GET` | `/api/customers/get-addresses` | JWT | — | Array alamat milik customer yang sedang login |
+| `POST` | `/api/customers/update-address` | JWT | `id`, nama penerima, telepon, dan alamat lengkap. Wilayah, detail alamat dan status utama opsional | Objek alamat yang diperbarui |
 | `POST` | `/api/customers/delete-address` | JWT | `{"id":17}` | `null` |
 
 ### Form publik dan cek koneksi
@@ -225,6 +226,21 @@ Body `POST /api/customers/create-address`.
 
 `address_detail` dan `is_default` opsional. Simpan `postal_code` sebagai string pada payload alamat. Backend mengambil `user_id` dari JWT. `is_default: true` menghapus tanda default dari alamat sebelumnya. Respons daftar berasal dari database, sehingga `is_default` bisa tampil sebagai angka `0` atau `1`.
 
+Untuk mengedit alamat tersimpan, kirim `id`, `recipient_name`, `phone`, dan `address_line` ke `POST /api/customers/update-address`. Sertakan keempat ID wilayah dan kode pos jika mengganti wilayah. Jika field wilayah dilewati, Go memakai wilayah serta kode pos asli, termasuk pada alamat dari checkout. Gunakan `address_detail: ""` untuk mengosongkan detail atau `is_default: false` untuk mencabut status utama. ID alamat yang hilang atau milik akun lain mengembalikan HTTP 404.
+
+### Data wilayah Emsifa v2
+
+Migrasi `0005_emsifa_regions.up.sql` menyiapkan katalog wilayah lokal. Impor menggunakan sumber wilayah dan kode pos dari [workflow publikasi Emsifa](https://github.com/emsifa/api-wilayah-indonesia/blob/master/.github/workflows/deploy.yml#L36-L43).
+
+```sh
+go run ./cmd/migrate
+go run ./cmd/import-regions
+```
+
+Untuk memeriksa sumber sebelum menyimpan, jalankan `go run ./cmd/import-regions -check`. Opsi `-regions /path/wilayah.sql -postal /path/wilayah_kodepos.sql` menerima salinan lokal dari dua sumber yang sama. Importer membaca tuple sebagai data dan menggunakan parameter SQL saat menyimpan. Pengulangan impor memperbarui katalog dalam satu transaksi. Kode Emsifa lama dinonaktifkan untuk pilihan baru ketika hilang dari sumber.
+
+Endpoint wilayah mempertahankan nama field ID numerik internal dan mengirim `code` Emsifa bertitik pada hasil impor. Gunakan ID numerik yang dikembalikan endpoint untuk permintaan berikutnya dan saat menyimpan alamat. Go memeriksa hubungan antara semua level pilihan dan mengambil nama dari katalog. `get-postal-code` mengembalikan kode pos sebagai string jika tersedia, atau `data: null` bila wilayah valid dan belum memiliki kode pos. Untuk wilayah seperti itu, `create-address` menerima kode pos manual berisi lima digit. Nama dan kode pos pada alamat yang sudah tersimpan tetap dapat dibaca.
+
 ## Cakupan integrasi
 
 Frontend bisa memuat katalog dan konten publik sebelum login. Setelah login atau registrasi, gunakan `/api/customers/me` untuk memuat profil dan endpoint wilayah untuk membangun form alamat.
@@ -258,6 +274,8 @@ Kirim satu dari `address_id` milik customer atau `shipping_address` baru. Alamat
 ```
 
 Respons `data` berisi `request_id`, `order_code`, `product_name`, `quantity`, `unit_price`, `subtotal`, `status` dengan nilai awal `pending`, dan salinan `shipping_address`. Server menghitung subtotal dalam rupiah dari harga produk di database. Penyimpanan alamat baru, pesanan, transaksi, pengurangan stok, dan bukti pesanan berlangsung dalam satu transaksi database.
+
+Untuk checkout keranjang, kirim `items` dengan maksimal 20 produk berbeda sebagai pengganti `product_id`, `quantity`, dan `expected_unit_price` di tingkat atas. Tiap objek pada `items` berisi ketiga field tersebut. Tetap kirim `request_id` dan satu alamat seperti pada checkout satu produk. Semua harga dan stok diperiksa sebelum perubahan disimpan. Satu bukti gabungan berisi subtotal seluruh produk dan `items` yang mencatat nama, jumlah, subtotal, serta nomor order tiap produk. Baris order dan transaksi legacy tetap dibuat per produk. Format checkout satu produk dan pengulangan request lama tetap berlaku.
 
 HTTP 401 berarti sesi tidak valid, 403 berarti akun tidak aktif, dan 404 berarti alamat atau pesanan tidak ditemukan untuk customer tersebut. HTTP 409 berarti harga, stok, ketersediaan, atau isi pengulangan permintaan tidak sesuai. HTTP 422 berarti input tidak valid.
 

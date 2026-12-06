@@ -1,5 +1,47 @@
 # CHANGELOG_FIXES — API_BACKEND_GORMs
 
+### Fix #6 — Checkout keranjang memproses beberapa produk secara atomik
+
+| Bidang | Detail |
+| --- | --- |
+| Tanggal | 2026-12-06 |
+| File | internal/application/checkout, internal/adapters/repository/gormrepo/checkout.go, docs/CUSTOMER_API.md |
+| Masalah | Endpoint checkout hanya bisa menyimpan satu produk per permintaan. |
+| Akar | Input dan bukti Fix #3 memakai field satu produk, sementara frontend keranjang perlu menyimpan beberapa produk bersama. |
+| Fix | Tambahkan items opsional, periksa semua harga dan stok, kunci produk menurut ID, lalu simpan baris order legacy dan bukti gabungan dalam satu transaksi. |
+| Verifikasi | Dua produk berhasil HTTP 201 dengan subtotal Rp425.000. Retry urutan terbalik HTTP 200 dan jumlah order tetap 2. Uji stok dan harga HTTP 409. Kegagalan pada item kedua HTTP 500 mempertahankan stok 7 dan 8 tanpa menyimpan order atau alamat. Checkout satu produk masih HTTP 201. |
+| Pelajaran | Pertahankan hasil marshal format lama untuk hash idempotensi, dan validasi batas total gabungan sebelum menulis. |
+| Log Keyword | customer-cart, checkout items, customer_checkouts |
+| Deploy | ✅ LIVE lokal 2026-12-06. Go port 8080 lulus health check. |
+
+### Fix #5 — Endpoint edit untuk alamat customer yang sudah tersimpan
+
+| Bidang | Detail |
+| --- | --- |
+| Tanggal | 2026-12-06 |
+| File | customer_address.go di handler dan repository, router, ports, dan docs/CUSTOMER_API.md |
+| Masalah | Customer belum bisa mengubah alamat tersimpan. |
+| Akar | API sebelumnya hanya melayani tampil, tambah, dan hapus alamat. |
+| Fix | Tambah update-address berbasis JWT. Scope query dengan user_id dan ID alamat. Gunakan satu transaksi untuk tambah/edit dan pergantian utama. Jika wilayah tidak dipilih ulang, gunakan data wilayah dari alamat tersimpan. |
+| Verifikasi | go test ./... lulus. Edit pemilik HTTP 200, edit lintas akun 404, tanpa sesi 401, wilayah salah 422. Dua update paralel menyisakan 1 alamat utama. Kegagalan simpan mengembalikan 500 dan mempertahankan alamat utama semula. Alamat manual checkout bisa diedit, bukti lama tetap menampilkan alamat saat checkout. |
+| Pelajaran | GORM menambahkan filter ID saat Take menerima struct dengan primary key terisi. Dalam tes awal pemilik mendapat 404. Gunakan struct terpisah untuk mengambil customer dan alamat, lalu tes dengan dua ID berbeda. |
+| Log Keyword | update-address, SaveCustomerAddress, customer address not found |
+| Deploy | ✅ LIVE lokal 2026-12-06. Backend :8080 sehat dan edit tanpa sesi HTTP 401. |
+
+### Fix #4 — Katalog alamat customer kosong karena data wilayah belum diimpor
+
+| Bidang | Detail |
+| --- | --- |
+| Tanggal | 2026-12-06 |
+| File | cmd/import-regions, internal/application/regions, repository dan handler wilayah, migrasi 0005 |
+| Masalah | Endpoint wilayah customer lokal mengembalikan daftar provinsi kosong. |
+| Akar | Skema memiliki tabel master tetapi belum memiliki dataset wilayah. Kode sumber Emsifa bertitik tidak cocok dengan kolom INT legacy. |
+| Fix | Impor sumber Emsifa v2 ke emsifa_regions dengan kode bertitik dan ID internal stabil. Backend memeriksa hierarki, mengambil nama kanonis, dan memvalidasi kode pos saat menyimpan alamat. |
+| Verifikasi | go test ./... lulus. Dua kali impor di MariaDB sementara mempertahankan 91.599 wilayah dan 83.762 kode pos. API menghasilkan HTTP 422 untuk hierarki silang atau kode pos salah. Chrome menyimpan Sukarasa dengan kode pos 40152. |
+| Pelajaran | Parse seluruh blok INSERT dari dump upstream tanpa menjalankan SQL eksternal. Cocokkan data sampel dengan JSON terbitan Emsifa. |
+| Log Keyword | customer-emsifa-regions, emsifa_regions, get-postal-code |
+| Deploy | ✅ LIVE lokal 2026-12-06. Migrasi 0005 dan 91.599 wilayah aktif terverifikasi di golan-market. |
+
 ### Fix #3 — Checkout customer belum dapat membuat pesanan dari katalog
 
 | Bidang | Detail |
