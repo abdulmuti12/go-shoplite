@@ -9,7 +9,7 @@ import (
 var resourceFields = map[string][]string{
 	"admins":         {"id", "name", "email", "role", "status", "last_login", "created_at", "updated_at"},
 	"roles":          {"id", "name", "created_at", "updated_at"},
-	"product":        {"id", "name", "sku_product", "stock", "category", "product_type", "status", "brand", "mades", "image1"},
+	"product":        {"id", "name", "sku_product", "stock", "price", "category", "product_type", "status", "brand", "mades", "image1"},
 	"brands":         {"id", "name", "note", "image", "description", "created_at", "updated_at", "link"},
 	"category":       {"id", "name", "created_at", "image"},
 	"banner":         {"id", "name", "decription", "note", "type", "file", "file2", "file3", "file4", "created_at", "updated_at"},
@@ -27,7 +27,7 @@ var resourceFields = map[string][]string{
 var detailFields = map[string][]string{
 	"admins":         {"id", "name", "email", "role", "status", "last_login", "created_at", "updated_at"},
 	"roles":          {"id", "name", "created_at", "updated_at", "menu"},
-	"product":        {"id", "name", "sku_product", "stock", "brand", "category", "mades", "description", "dimention", "color", "product_type", "status", "image1", "image2", "image3", "image4", "image5", "image6", "created_at", "updated_at"},
+	"product":        {"id", "name", "sku_product", "stock", "price", "brand", "category", "mades", "description", "dimention", "color", "product_type", "status", "image1", "image2", "image3", "image4", "image5", "image6", "created_at", "updated_at"},
 	"brands":         {"id", "name", "image", "note", "description", "created_at", "updated_at", "link"},
 	"projects":       {"id", "name", "brand", "description", "note", "type", "category", "architect", "location", "photo_created", "select", "file", "file2", "file3", "file4", "file5", "file6", "file7", "file8", "file9", "file10", "designer", "project_time", "created_at", "updated_at"},
 	"promotions":     {"id", "name", "description", "note", "type", "brand", "file", "file2", "file3", "file4", "file5", "created_at", "updated_at"},

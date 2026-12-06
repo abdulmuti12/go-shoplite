@@ -2,6 +2,8 @@
 
 **Status: migration baseline / not production-ready.** This is a functional Go implementation scaffold based on the attached Laravel 11 project (`API_BACKEND_LAP-role-management-update.zip`). It is **not** a verified 1:1 Laravel replacement. The original frontend-facing paths, selected response DTOs, and principal role/administration use cases have been ported as a starting point; feature-by-feature integration tests are required before cutover.
 
+Panduan frontend customer berisi daftar endpoint, metode HTTP, serta contoh request dan response. [Buka panduan integrasi API customer](docs/CUSTOMER_API.md).
+
 ## Struktur: Hexagonal / Ports & Adapters
 
 ```text

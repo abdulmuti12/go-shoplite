@@ -15,6 +15,9 @@ func (h *Handler) special(w http.ResponseWriter, r *http.Request, route Route, a
 	ctx := r.Context()
 	act := route.Action
 	switch act {
+	case "checkout", "checkout-receipt":
+		h.customerCheckout(w, r, args["id"])
+		return
 	case "admin-login", "customer-login", "register", "admin-me", "customer-me", "logout", "change-password", "social-register", "social-login":
 		h.auth(w, r, act)
 		return

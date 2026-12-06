@@ -50,6 +50,18 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 			h.handleError(w, e)
 			return
 		}
+		if (isPublic || isCustomer) && table == "product" {
+			// Cart eligibility gate: only products that are active, priced, and in
+			// stock are returned to the customer-facing catalog so unpriced or
+			// out-of-stock rows can't be added to a cart.
+			filtered := make([]map[string]any, 0, len(p.Rows))
+			for _, x := range p.Rows {
+				if uintID(x["price"]) > 0 && uintID(x["stock"]) > 0 {
+					filtered = append(filtered, x)
+				}
+			}
+			p.Rows = filtered
+		}
 		rows := make([]map[string]any, 0, len(p.Rows))
 		for _, x := range p.Rows {
 			rows = append(rows, h.present(r, table, x, false))
@@ -126,18 +138,22 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 			body["id"] = 1000000 + int(binary.BigEndian.Uint32(buf[:])%9000000)
 		}
 		if table == "product" {
-			// stock must be an integer; coerce numeric strings and default to 0 when missing/invalid.
-			switch v := body["stock"].(type) {
-			case float64:
-				body["stock"] = int64(v)
-			case string:
-				if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-					body["stock"] = n
-				} else {
-					body["stock"] = int64(0)
+			// stock and price must be integers; coerce numeric strings (multipart form
+			// submissions arrive as strings) and default to 0 when missing/invalid.
+			for _, key := range []string{"stock", "price"} {
+				switch v := body[key].(type) {
+				case float64:
+					body[key] = int64(v)
+				case string:
+					trimmed := strings.TrimSpace(v)
+					if n, err := strconv.ParseInt(trimmed, 10, 64); err == nil && n >= 0 {
+						body[key] = n
+					} else {
+						body[key] = int64(0)
+					}
+				case nil:
+					body[key] = int64(0)
 				}
-			case nil:
-				body["stock"] = int64(0)
 			}
 		}
 		// Internal-only fields are processed as relations, not sent as product columns.

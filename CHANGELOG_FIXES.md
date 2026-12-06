@@ -1,5 +1,19 @@
 # CHANGELOG_FIXES — API_BACKEND_GORMs
 
+### Fix #3 — Checkout customer belum dapat membuat pesanan dari katalog
+
+| Bidang | Detail |
+| --- | --- |
+| Tanggal | 2026-12-06 |
+| File | checkout di application, repository GORM, dan httpapi; migrasi 0004; scripts/verify_checkout.py |
+| Masalah | Customer belum bisa memesan produk melalui API Go. |
+| Akar | Penyimpanan order, transaksi, alamat, dan stok belum terhubung dalam satu operasi customer. |
+| Fix | Tambah checkout dan bukti dengan autentikasi customer, harga rupiah dari database, validasi alamat, penguncian stok, dan request ID yang dapat diulang tanpa pesanan ganda. Catatan harga dan alamat disimpan untuk bukti pesanan. |
+| Verifikasi | go test ./... lulus. MariaDB terisolasi menghasilkan HTTP 201 dan 409 saat dua customer memesan satu unit terakhir, serta HTTP 201 dan 200 untuk satu request ID paralel. Uji rollback mempertahankan stok dan jumlah baris setelah insert transaksi dipaksa gagal. Uji Chrome mencatat dua unit Rp250.000 dan stok 3 menjadi 1. |
+| Pelajaran | Kunci baris customer sebelum membaca request ID, lalu kunci produk saat validasi stok. Simpan alamat baru dan bukti dalam transaksi yang sama. |
+| Log Keyword | customer-checkout, customer_checkouts, expected_unit_price, /api/customers/checkout |
+| Deploy | ✅ LIVE lokal 2026-12-06. Migrasi 0004 pada golan-market dan health port 8080 HTTP 200. |
+
 ## Fix #2 — `/api/admins/edit-product/{id}` (dan semua route `*-edit` admin) return 500 `invalid field: table`
 
 | | |

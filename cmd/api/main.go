@@ -43,6 +43,7 @@ func main() {
 	reset := identity.ResetService{Repo: aux, Mailer: mail.Sender{}, ResetURL: os.Getenv("FRONTEND_RESET_URL")}
 	ttl := time.Duration(cfg.CacheTTLSeconds) * time.Second
 	h := httpapi.New(&crud.Service{Repo: repo, Definitions: definitions}, catalog.Service{Repository: gormrepo.Catalog{DB: db}}, idservice, reset, aux, roles.Service{Repo: idrepo}, cfg, ttl)
+	h.Checkout = gormrepo.Checkouts{DB: db}
 
 	// Wrap the API handler with observability: per-IP rate limiter, then access log.
 	api := http.Handler(h)

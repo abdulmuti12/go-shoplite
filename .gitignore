@@ -1,0 +1,17 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Build artifacts
+/api
+/migrate
+/seed
+*.exe
+
+# Uploads / runtime storage
+/storage/app/public/*
+!/storage/app/public/.gitkeep
+
+# OS / editor
+.DS_Store

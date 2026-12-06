@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/catalog"
+	"github.com/theluxuryasia/api-backend-lap-go/internal/application/checkout"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/crud"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/identity"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/roles"
@@ -26,6 +27,7 @@ type Route struct{ Method, Pattern, Table, Action, Auth string }
 type Handler struct {
 	CRUD     *crud.Service
 	Catalog  catalog.Service
+	Checkout checkout.Repository
 	Identity identity.Service
 	Reset    identity.ResetService
 	Content  ports.Content
@@ -134,6 +136,7 @@ func (h *Handler) register() {
 		{"POST", "get-districts", "get-districts"}, {"POST", "get-subdistrict", "get-subdistrict"},
 		{"POST", "get-postal-code", "get-postal-code"}, {"POST", "create-address", "create-address"},
 		{"GET", "get-addresses", "get-addresses"}, {"POST", "delete-address", "delete-address"},
+		{"POST", "checkout", "checkout"}, {"GET", "checkout/{id}", "checkout-receipt"},
 		{"GET", "project/list", "project-list"}, {"GET", "contact_us/{id}", "contact-legacy"},
 	} {
 		h.add(x.method, "/api/customers/"+x.path, "", x.action, "customer")
