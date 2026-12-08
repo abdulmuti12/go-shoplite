@@ -109,7 +109,8 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 		code := hex.EncodeToString(random[:])
 		receipt = checkout.Receipt{
 			RequestID: in.RequestID, OrderCode: "ORD-" + code, ProductName: lines[0].ProductName, Status: "pending",
-			UnitPrice: lines[0].UnitPrice, ShippingAddress: shipping,
+			PaymentStatus: checkout.PaymentWaiting,
+			UnitPrice:     lines[0].UnitPrice, ShippingAddress: shipping,
 		}
 		if len(lines) > 1 {
 			receipt.ProductName = fmt.Sprintf("%s dan %d produk lainnya", lines[0].ProductName, len(lines)-1)
@@ -123,7 +124,7 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 				lineCode = fmt.Sprintf("%s-%d", code, i+1)
 			}
 			line.OrderCode = "ORD-" + lineCode
-			transactionID, err := saveCheckoutLine(tx, customerID, addressID, *line, lineCode, receipt.Status)
+			transactionID, err := saveCheckoutLine(tx, customerID, addressID, *line, lineCode, receipt.Status, receipt.PaymentStatus)
 			if err != nil {
 				return err
 			}
@@ -184,7 +185,7 @@ func checkoutProduct(tx *gorm.DB, lock clause.Locking, item checkout.Item) (chec
 	}, nil
 }
 
-func saveCheckoutLine(tx *gorm.DB, customerID, addressID uint64, line checkout.ReceiptItem, code, status string) (uint64, error) {
+func saveCheckoutLine(tx *gorm.DB, customerID, addressID uint64, line checkout.ReceiptItem, code, status, paymentStatus string) (uint64, error) {
 	order := struct {
 		ID, IDProduct, CustomerID uint64
 		OrderCode, Status         string
@@ -195,11 +196,12 @@ func saveCheckoutLine(tx *gorm.DB, customerID, addressID uint64, line checkout.R
 		return 0, err
 	}
 	payment := struct {
-		ID, OrderID, AddressID  uint64
-		TotalPayment            int64
-		TransactionCode, Status string
-		CreatedAt, UpdatedAt    time.Time
-	}{OrderID: order.ID, AddressID: addressID, TotalPayment: line.Subtotal, TransactionCode: "TRX-" + code, Status: status}
+		ID, OrderID, AddressID          uint64
+		TotalPayment                    int64
+		TransactionCode, Status         string
+		PaymentStatus                   string
+		CreatedAt, UpdatedAt            time.Time
+	}{OrderID: order.ID, AddressID: addressID, TotalPayment: line.Subtotal, TransactionCode: "TRX-" + code, Status: status, PaymentStatus: paymentStatus}
 	if err := tx.Table("transaction").Create(&payment).Error; err != nil {
 		return 0, err
 	}

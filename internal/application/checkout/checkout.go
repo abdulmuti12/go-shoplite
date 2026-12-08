@@ -15,6 +15,27 @@ import (
 const MaxRupiah = entity.MaxRupiah
 const MaxItems = 20
 
+// Payment status values stored on the transaction row. They mirror the states
+// a payment provider callback will eventually drive, so manual testing now and
+// bank integration later share the same vocabulary.
+const (
+	PaymentWaiting = "waiting-payment"
+	PaymentPaid    = "paid"
+	PaymentFailed  = "failed"
+	PaymentRefund  = "refunded"
+	PaymentCancel  = "cancel"
+)
+
+var paymentStatuses = map[string]struct{}{
+	PaymentWaiting: {}, PaymentPaid: {}, PaymentFailed: {}, PaymentRefund: {}, PaymentCancel: {},
+}
+
+// ValidPaymentStatus reports whether s is one of the allowed payment statuses.
+func ValidPaymentStatus(s string) bool {
+	_, ok := paymentStatuses[s]
+	return ok
+}
+
 var (
 	ErrInput   = errors.New("Data checkout tidak valid.")
 	ErrAddress = errors.New("Alamat pengiriman tidak ditemukan.")
@@ -72,6 +93,7 @@ type Receipt struct {
 	UnitPrice       int64         `json:"unit_price"`
 	Subtotal        int64         `json:"subtotal"`
 	Status          string        `json:"status"`
+	PaymentStatus   string        `json:"payment_status"`
 	ShippingAddress Address       `json:"shipping_address"`
 	Items           []ReceiptItem `json:"items,omitempty"`
 }
