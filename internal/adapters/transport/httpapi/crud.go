@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/identity"
+	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/entity"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/ports"
 	"net/http"
 	"strconv"
@@ -56,7 +57,7 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 			// out-of-stock rows can't be added to a cart.
 			filtered := make([]map[string]any, 0, len(p.Rows))
 			for _, x := range p.Rows {
-				if uintID(x["price"]) > 0 && uintID(x["stock"]) > 0 {
+				if price := uintID(x["price"]); price > 0 && price <= entity.MaxRupiah && uintID(x["stock"]) > 0 {
 					filtered = append(filtered, x)
 				}
 			}
@@ -101,6 +102,8 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 			detail = map[string]any{"general": detail}
 		}
 		if route.Action == "edit" && table == "product" {
+			detail["brand_id"] = row["brand_id"]
+			detail["category_id"] = row["category_id"]
 			detail["made_ids"] = h.productMadeIDs(r.Context(), id)
 		}
 		success(w, detail, "Success Load Data")
@@ -138,17 +141,42 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 			body["id"] = 1000000 + int(binary.BigEndian.Uint32(buf[:])%9000000)
 		}
 		if table == "product" {
-			// stock and price must be integers; coerce numeric strings (multipart form
-			// submissions arrive as strings) and default to 0 when missing/invalid.
+			if value, exists := body["discount_percent"]; exists {
+				discount, err := entity.ParseDiscount(str(value))
+				if err != nil {
+					writeErr(w, 422, "Validation Error", err.Error())
+					return
+				}
+				body["discount_percent"] = discount.Percent()
+			} else if route.Action == "store" {
+				body["discount_percent"] = 0
+			}
+			// Multipart form submissions encode stock and price as strings.
+			// Omitted fields keep their existing value on update.
 			for _, key := range []string{"stock", "price"} {
+				if _, provided := body[key]; !provided && route.Action == "update" {
+					continue
+				}
 				switch v := body[key].(type) {
 				case float64:
+					if key == "price" && (v < 0 || v > entity.MaxRupiah || v != float64(int64(v))) {
+						writeErr(w, 422, "Validation Error", "Harga harus berupa rupiah bulat yang valid.")
+						return
+					}
 					body[key] = int64(v)
 				case string:
 					trimmed := strings.TrimSpace(v)
 					if n, err := strconv.ParseInt(trimmed, 10, 64); err == nil && n >= 0 {
+						if key == "price" && n > entity.MaxRupiah {
+							writeErr(w, 422, "Validation Error", "Harga harus berupa rupiah bulat yang valid.")
+							return
+						}
 						body[key] = n
 					} else {
+						if key == "price" && trimmed != "" {
+							writeErr(w, 422, "Validation Error", "Harga harus berupa rupiah bulat yang valid.")
+							return
+						}
 						body[key] = int64(0)
 					}
 				case nil:
@@ -172,6 +200,10 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 			for key, f := range r.MultipartForm.File {
 				if len(f) == 0 {
 					continue
+				}
+				if table == "product" && key == "discount_percent" {
+					writeErr(w, 422, "Validation Error", entity.ErrDiscount.Error())
+					return
 				}
 				if !h.definitions()[table][key] {
 					continue
@@ -222,6 +254,9 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 		}
 		if table == "admins" {
 			delete(record, "password")
+		}
+		if table == "product" {
+			presentProductPricing(record, record)
 		}
 		// Any write to a master table invalidates its cached copy so the next
 		// read serves fresh data (see special.go master:* keys).

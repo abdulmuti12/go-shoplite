@@ -1,0 +1,48 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(openssl rand *)",
+      "Bash(echo \"exit=$?\")",
+      "Bash(lsof -nP -iTCP:8080 -sTCP:LISTEN -t)",
+      "Bash(kill 698)",
+      "Bash(adacode handoffs *)",
+      "Bash(npx -y adacode handoffs)",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -u root golan-market -e \"SHOW TABLES;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -u root golan-market -e \"SELECT * FROM go_schema_migrations;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -u root golan-market -e \"DESCRIBE product;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -u root golan-market -e \"SHOW COLUMNS FROM product LIKE 'stock';\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -u root golan-market -e \"SELECT name, applied_at FROM go_schema_migrations;\")",
+      "Bash(grep -n -A20 \"CREATE TABLE IF NOT EXISTS \\\\`order\\\\`\" migrations/0001_initial_schema.up.sql)",
+      "Bash(mysql -uroot \"golan-market\" -e \"SHOW COLUMNS FROM product LIKE 'price'; SELECT id,name,stock,price,status FROM product LIMIT 5;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -uroot \"golan-market\" -e \"SHOW COLUMNS FROM product LIKE 'price'; SELECT id,name,stock,price,status FROM product LIMIT 5;\")",
+      "Bash(echo \"started pid $!\")",
+      "Bash(HTTP_ADDR=\":8099\" APP_URL=\"http://localhost:8099\" go run ./cmd/api)",
+      "Bash(echo \"pid $!\")",
+      "Bash(curl -s \"http://localhost:8099/api/customers/product\")",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); rows=d['data']; print\\('rows:',len\\(rows\\)\\); [print\\(r['id'],r['name'],'stock=',r.get\\('stock'\\),'price=',r.get\\('price'\\),'status=',r.get\\('status'\\)\\) for r in rows]\")",
+      "Bash(python3 -c ' *)",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -uroot \"golan-market\" -e \"UPDATE product SET price=1500000 WHERE id=1134322; SELECT id,name,stock,price,status FROM product WHERE id=1134322;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -uroot \"golan-market\" -e \"UPDATE product SET stock=0, price=2000000 WHERE id=6174676;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -uroot \"golan-market\" -e \"UPDATE product SET stock=12 WHERE id=6174676; UPDATE product SET price=0 WHERE id=1134322;\")",
+      "Bash(kill %1)",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -uroot \"golan-market\" -e \"SELECT name FROM go_schema_migrations WHERE name LIKE '0003%'; SHOW COLUMNS FROM product LIKE 'price';\")",
+      "Bash(mysql -h127.0.0.1 -uroot golan-market -e \"SELECT id,name,email,status,LEFT\\(password,7\\) AS hash_prefix,updated_at FROM admins\\\\G\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -uroot golan-market -e \"SELECT id,name,email,status,LEFT\\(password,7\\) AS hash_prefix,updated_at FROM admins\\\\G\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -uroot golan-market -e \"SHOW COLUMNS FROM products LIKE '%discount%'; SHOW COLUMNS FROM product LIKE '%discount%';\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -uroot golan-market -e \"SHOW COLUMNS FROM product LIKE '%discount%';\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -uroot golan-market -e \"SELECT version, applied_at FROM go_schema_migrations ORDER BY version;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -uroot golan-market -e \"DESCRIBE go_schema_migrations;\")",
+      "Bash(/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -uroot golan-market -e \"SELECT name, applied_at FROM go_schema_migrations ORDER BY name;\")",
+      "Bash(npx eslint *)",
+      "Bash(lsof -nP -iTCP:3001 -sTCP:LISTEN)",
+      "Bash(lsof -nP -iTCP:8080 -sTCP:LISTEN)",
+      "Bash(python3 -c \"import sys,json;print\\('delete:',json.load\\(sys.stdin\\).get\\('success'\\)\\)\")",
+      "Bash(curl -s -o /tmp/prodpage.html -w \"http=%{http_code} bytes=%{size_download}\\\\n\" http://localhost:3001/dashboard/product)",
+      "Bash(echo \"build_exit=$?\")",
+      "Bash(echo \"vet_exit=$?\")"
+    ],
+    "additionalDirectories": [
+      "/Applications/XAMPP/xamppfiles/htdocs/bussiness-design/app/dashboard/product"
+    ]
+  }
+}

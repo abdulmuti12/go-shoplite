@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/checkout"
+	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/entity"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
@@ -151,29 +152,35 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 
 func checkoutProduct(tx *gorm.DB, lock clause.Locking, item checkout.Item) (checkout.ReceiptItem, error) {
 	var product struct {
-		Name, Status string
-		Stock        int32
-		Price        int64
+		Name, Status    string
+		Stock           int32
+		Price           int64
+		DiscountPercent string
 	}
-	err := tx.Table("product").Clauses(lock).Select("name", "status", "stock", "price").Where("id = ?", item.ProductID).Take(&product).Error
+	err := tx.Table("product").Clauses(lock).Select("name", "status", "stock", "price", "discount_percent").Where("id = ?", item.ProductID).Take(&product).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return checkout.ReceiptItem{}, checkout.ErrProduct
 	}
 	if err != nil {
 		return checkout.ReceiptItem{}, err
 	}
-	if !strings.EqualFold(strings.TrimSpace(product.Status), "active") || product.Price <= 0 {
+	if !strings.EqualFold(strings.TrimSpace(product.Status), "active") || product.Price <= 0 || product.Price > entity.MaxRupiah {
 		return checkout.ReceiptItem{}, checkout.ErrProduct
 	}
-	if product.Price != item.ExpectedPrice {
+	discount, err := entity.ParseDiscount(product.DiscountPercent)
+	if err != nil {
+		return checkout.ReceiptItem{}, err
+	}
+	price := discount.SalePrice(product.Price)
+	if price != item.ExpectedPrice {
 		return checkout.ReceiptItem{}, checkout.ErrPrice
 	}
 	if product.Stock < item.Quantity {
 		return checkout.ReceiptItem{}, checkout.ErrStock
 	}
 	return checkout.ReceiptItem{
-		ProductID: item.ProductID, ProductName: product.Name, UnitPrice: product.Price,
-		Quantity: item.Quantity, Subtotal: product.Price * int64(item.Quantity),
+		ProductID: item.ProductID, ProductName: product.Name, UnitPrice: price,
+		Quantity: item.Quantity, Subtotal: price * int64(item.Quantity),
 	}, nil
 }
 

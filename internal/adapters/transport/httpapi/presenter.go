@@ -3,7 +3,10 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/entity"
 )
 
 var resourceFields = map[string][]string{
@@ -120,6 +123,7 @@ func (h *Handler) present(r *http.Request, table string, raw map[string]any, det
 			}
 		}
 	case "product":
+		presentProductPricing(result, raw)
 		result["brand"] = h.relatedName(ctx, "brands", raw["brand_id"])
 		result["category"] = h.relatedName(ctx, "category", raw["category_id"])
 		result["mades"] = h.madeSummary(ctx, uintID(raw["id"]))
@@ -167,6 +171,13 @@ func (h *Handler) present(r *http.Request, table string, raw map[string]any, det
 		result["is_active"] = uintID(raw["is_active"]) == 1 || str(raw["is_active"]) == "true"
 	}
 	return result
+}
+
+func presentProductPricing(result, raw map[string]any) {
+	discount, _ := entity.ParseDiscount(str(raw["discount_percent"]))
+	price, _ := strconv.ParseInt(str(raw["price"]), 10, 64)
+	result["discount_percent"] = discount.Percent()
+	result["sale_price"] = discount.SalePrice(price)
 }
 func (h *Handler) recommended(ctx context.Context, typ any) []map[string]any {
 	records, e := h.CRUD.Repo.All(ctx, "product", map[string]any{"product_type": typ})

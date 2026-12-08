@@ -11,24 +11,52 @@ import (
 )
 
 func decodeCheckout(w http.ResponseWriter, r *http.Request) (checkout.Input, int) {
-	var input checkout.Input
+	// A zero checkout price is valid only when the caller explicitly confirms it.
+	type line struct {
+		checkout.Item
+		ExpectedPrice *int64 `json:"expected_unit_price"`
+	}
+	var body struct {
+		checkout.Input
+		ExpectedPrice *int64 `json:"expected_unit_price"`
+		Items         []line `json:"items"`
+	}
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
-		return input, http.StatusUnsupportedMediaType
+		return body.Input, http.StatusUnsupportedMediaType
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
 	decoder.DisallowUnknownFields()
-	err := decoder.Decode(&input)
+	err := decoder.Decode(&body)
 	if err == nil {
 		err = decoder.Decode(new(any))
 		if err == nil {
-			return input, http.StatusUnprocessableEntity
+			return body.Input, http.StatusUnprocessableEntity
 		}
 	}
 	var sizeError *http.MaxBytesError
 	if errors.As(err, &sizeError) {
-		return input, http.StatusRequestEntityTooLarge
+		return body.Input, http.StatusRequestEntityTooLarge
 	}
-	if err != io.EOF || input.Validate() != nil {
+	if err != io.EOF {
+		return body.Input, http.StatusUnprocessableEntity
+	}
+	input := body.Input
+	if body.ExpectedPrice != nil {
+		input.ExpectedPrice = *body.ExpectedPrice
+	}
+	if body.Items != nil {
+		input.Items = make([]checkout.Item, 0, len(body.Items))
+		for _, item := range body.Items {
+			if item.ExpectedPrice == nil {
+				return input, http.StatusUnprocessableEntity
+			}
+			item.Item.ExpectedPrice = *item.ExpectedPrice
+			input.Items = append(input.Items, item.Item)
+		}
+	} else if body.ExpectedPrice == nil {
+		return input, http.StatusUnprocessableEntity
+	}
+	if input.Validate() != nil {
 		return input, http.StatusUnprocessableEntity
 	}
 	return input, 0

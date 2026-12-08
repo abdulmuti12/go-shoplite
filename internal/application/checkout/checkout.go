@@ -8,9 +8,11 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/entity"
 )
 
-const MaxRupiah = 1<<53 - 1
+const MaxRupiah = entity.MaxRupiah
 const MaxItems = 20
 
 var (
@@ -100,7 +102,7 @@ func (in *Input) Validate() error {
 	var total, units int64
 	for _, item := range items {
 		if item.ProductID < 1 || item.ProductID > MaxRupiah || item.Quantity < 1 ||
-			item.ExpectedPrice < 1 || item.ExpectedPrice > MaxRupiah/int64(item.Quantity) {
+			item.ExpectedPrice < 0 || item.ExpectedPrice > MaxRupiah/int64(item.Quantity) {
 			return ErrInput
 		}
 		subtotal := int64(item.Quantity) * item.ExpectedPrice
