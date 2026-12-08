@@ -25,7 +25,7 @@ var resourceFields = map[string][]string{
 	"contact_us":     {"id", "name", "email", "phone_number", "description", "created_at", "updated_at"},
 	"customers":      {"id", "name", "full_name", "email", "phone_number", "status"},
 	"order":          {"id", "order_code", "id_product", "qty", "status", "customer_id", "description", "created_at", "updated_at"},
-	"transaction":    {"id", "transaction_code", "order_id", "total_payment", "status", "note", "address_id", "created_at", "updated_at"},
+	"transaction":    {"id", "transaction_code", "order_id", "total_payment", "status", "payment_status", "note", "address_id", "created_at", "updated_at"},
 }
 var detailFields = map[string][]string{
 	"admins":         {"id", "name", "email", "role", "status", "last_login", "created_at", "updated_at"},
