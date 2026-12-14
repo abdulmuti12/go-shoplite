@@ -23,8 +23,9 @@ func TestPlaceGroupsCartIntoOnePayment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			const customerID, addressID = uint64(44), uint64(9)
 			input := checkout.Input{
-				RequestID: "12345678-1234-4123-8123-123456789abc",
-				AddressID: addressID,
+				RequestID:    "12345678-1234-4123-8123-123456789abc",
+				AddressID:    addressID,
+				ShippingCost: 18000, ShippingCourier: "jne", ShippingService: "REG", ShippingName: "JNE Regular", ShippingETD: "2-3 hari",
 				Items: []checkout.Item{
 					{ProductID: 10, Quantity: 1, ExpectedPrice: 90000},
 					{ProductID: 20, Quantity: 1, ExpectedPrice: 210000},
@@ -52,8 +53,8 @@ func TestPlaceGroupsCartIntoOnePayment(t *testing.T) {
 					WithArgs(item.Quantity, sqlmock.AnyArg(), item.ProductID, item.Quantity).
 					WillReturnResult(sqlmock.NewResult(0, 1))
 			}
-			mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `transaction` (`order_id`,`address_id`,`total_payment`,`transaction_code`,`status`,`payment_status`,`created_at`,`updated_at`)")).
-				WithArgs(101, addressID, 400000, sqlmock.AnyArg(), "pending", checkout.PaymentWaiting, sqlmock.AnyArg(), sqlmock.AnyArg()).
+			mock.ExpectExec("INSERT INTO `transaction`.*shipping_cost.*").
+				WithArgs(101, addressID, 418000, sqlmock.AnyArg(), "pending", checkout.PaymentWaiting, 18000, "jne", "REG", "JNE Regular", "2-3 hari", sqlmock.AnyArg(), sqlmock.AnyArg()).
 				WillReturnResult(sqlmock.NewResult(17, 1))
 			links := mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `checkout_transaction_orders` (`order_id`,`transaction_id`) VALUES (?,?),(?,?),(?,?)")).
 				WithArgs(101, 17, 102, 17, 103, 17)
@@ -78,7 +79,7 @@ func TestPlaceGroupsCartIntoOnePayment(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || !created || receipt.Subtotal != 400000 || receipt.Quantity != 4 || len(receipt.Items) != 3 {
+			if err != nil || !created || receipt.Subtotal != 400000 || receipt.ShippingCost != 18000 || receipt.TotalPayment != 418000 || receipt.Quantity != 4 || len(receipt.Items) != 3 {
 				t.Fatalf("receipt=%#v created=%v err=%v", receipt, created, err)
 			}
 			if !strings.HasPrefix(receipt.TransactionCode, "TRX-") || receipt.PaymentStatus != checkout.PaymentWaiting {

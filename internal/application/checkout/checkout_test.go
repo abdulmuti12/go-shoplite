@@ -109,6 +109,24 @@ func TestCheckoutInputValidationMatrix(t *testing.T) {
 	}
 }
 
+func TestShippingCostValidation(t *testing.T) {
+	address := Address{RecipientName: "Penerima", Phone: "08123456789", AddressLine: "Jl. Uji", City: "Bandung", Province: "Jawa Barat", PostalCode: "40111"}
+	in := Input{RequestID: testRequestID, ProductID: 10, Quantity: 1, ExpectedPrice: 125000, ShippingAddress: &address, ShippingCost: 18000, ShippingCourier: "jne", ShippingService: "REG"}
+	if err := in.Validate(); err != nil {
+		t.Fatalf("valid shipping fields rejected: %v", err)
+	}
+	for _, cost := range []int64{-1, MaxRupiah + 1} {
+		in := Input{RequestID: testRequestID, ProductID: 10, Quantity: 1, ExpectedPrice: 125000, AddressID: 7, ShippingCost: cost}
+		if err := in.Validate(); err != ErrInput {
+			t.Fatalf("shipping cost %d err=%v; want ErrInput", cost, err)
+		}
+	}
+	in.ShippingCourier = strings.Repeat("x", 101)
+	if err := in.Validate(); err != ErrInput {
+		t.Fatalf("oversized courier err=%v; want ErrInput", err)
+	}
+}
+
 func TestCartCheckoutLimitsAndCanonicalOrder(t *testing.T) {
 	items := make([]Item, MaxItems)
 	for i := range items {

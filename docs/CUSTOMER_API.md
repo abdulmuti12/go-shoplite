@@ -249,7 +249,7 @@ Frontend bisa memuat katalog dan konten publik sebelum login. Setelah login atau
 
 ## Checkout produk
 
-Terapkan migrasi sampai `0009_checkout_transaction_items.up.sql` sebelum menjalankan versi ini. Hentikan penulisan checkout versi lama selama migrasi agar semua pembayaran per item yang lama tercakup. Checkout membutuhkan JWT customer aktif dan membuat satu pembayaran untuk seluruh produk yang dikonfirmasi bersama. Ongkos kirim dan pembayaran memerlukan konfirmasi Shoplite.
+Terapkan migrasi sampai `0010_transaction_shipping.up.sql` sebelum menjalankan versi ini. Hentikan penulisan checkout versi lama selama migrasi agar semua pembayaran per item yang lama tercakup. Checkout membutuhkan JWT customer aktif dan membuat satu pembayaran untuk seluruh produk yang dikonfirmasi bersama. Ongkos kirim yang dipilih customer disimpan pada transaksi dan masuk ke total pembayaran; jika provider belum dikonfigurasi, development dapat memakai ongkir Rp0 bertanda fallback.
 
 | Metode | Endpoint | Respons sukses |
 | --- | --- | --- |
@@ -275,7 +275,7 @@ Kirim satu dari `address_id` milik customer atau `shipping_address` baru. Alamat
 }
 ```
 
-Respons `data` berisi `request_id`, `order_code`, `product_name`, `quantity`, `unit_price`, `subtotal`, `status` dengan nilai awal `pending`, dan salinan `shipping_address`. Server menghitung subtotal dalam rupiah dari harga produk di database. Penyimpanan alamat baru, pesanan, transaksi, pengurangan stok, dan bukti pesanan berlangsung dalam satu transaksi database.
+Respons `data` berisi `request_id`, `order_code`, `transaction_code`, `product_name`, `quantity`, `unit_price`, `subtotal`, `shipping_cost`, `shipping_courier`, `shipping_service`, `shipping_service_name`, `shipping_etd`, `total_payment`, `status` dengan nilai awal `pending`, dan salinan `shipping_address`. Server menghitung subtotal dalam rupiah dari harga produk di database lalu menghitung `total_payment` dari subtotal + ongkir. Penyimpanan alamat baru, pesanan, transaksi, pengurangan stok, dan bukti pesanan berlangsung dalam satu transaksi database.
 
 Untuk checkout keranjang, kirim `items` dengan maksimal 20 produk berbeda sebagai pengganti `product_id`, `quantity`, dan `expected_unit_price` di tingkat atas. Tiap objek pada `items` berisi ketiga field tersebut. Tetap kirim `request_id` dan satu alamat seperti pada checkout satu produk. Semua harga dan stok diperiksa sebelum perubahan disimpan. Satu bukti gabungan berisi subtotal seluruh produk dan `items` yang mencatat nama, jumlah, subtotal, serta nomor order tiap produk. Satu checkout membuat satu baris pembayaran dengan satu `transaction_code` dan total seluruh item. Konfirmasi pada `/api/admins/transaction/{id}/confirm-payment` berlaku untuk semua order dalam checkout tersebut. Pada checkout lama yang sudah dibayar sebagian, `amount_waiting` menunjukkan sisa nominal untuk dikonfirmasi. Status historis yang bertentangan ditampilkan sebagai `mixed` dan memerlukan peninjauan. Format checkout satu produk dan pengulangan request lama tetap berlaku.
 

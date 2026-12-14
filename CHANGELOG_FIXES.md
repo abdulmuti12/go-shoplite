@@ -1,5 +1,19 @@
 # CHANGELOG_FIXES — API_BACKEND_GORMs
 
+### Fix #10 — Simpan ongkir dan total transaksi final
+
+| Item | Detail |
+|---|---|
+| Tanggal | 2026-12-14 |
+| File | `internal/application/checkout/checkout.go`, `gormrepo/checkout.go`, presenter, `migrations/0010_transaction_shipping.*`, test checkout |
+| Masalah | `total_payment` hanya berisi subtotal produk walaupun checkout frontend sudah menghitung ongkir KiriminAja. |
+| Akar | Input checkout tidak memiliki field ongkir dan tabel transaction belum menyimpan pilihan kurir/biaya. |
+| Fix | Tambah kolom snapshot ongkir, validasi biaya dan batas total, simpan kurir/layanan/ETA, serta hitung `total_payment = subtotal + shipping_cost` di backend. View pembayaran diperbarui setelah kolom baru dibuat agar urutan migrasi aman. |
+| Verifikasi | `go test ./...`, `go test -race ./...`, `go vet ./...` lulus; test repository membuktikan subtotal Rp400.000 + ongkir Rp18.000 menghasilkan transaksi Rp418.000 dan migrasi memakai kolom setelah `ALTER TABLE`. |
+| Pelajaran | Nilai transaksi final harus dihitung server-side; browser hanya mengirim pilihan pengiriman yang sudah dipilih. |
+| Log Keyword | `shipping_cost`, `total_payment`, `checkout_payments`, `0010_transaction_shipping` |
+| Deploy | ✅ LIVE lokal 2026-12-14; migrasi 0010 diterapkan dan API port 8080 direstart. |
+
 ### Fix #9 — Satu checkout membuat satu pembayaran
 
 | Item | Detail |

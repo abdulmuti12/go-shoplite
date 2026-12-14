@@ -71,6 +71,11 @@ type Input struct {
 	AddressID       uint64   `json:"address_id"`
 	ShippingAddress *Address `json:"shipping_address"`
 	Items           []Item   `json:"items,omitempty"`
+	ShippingCost    int64    `json:"shipping_cost,omitempty"`
+	ShippingCourier string   `json:"shipping_courier,omitempty"`
+	ShippingService string   `json:"shipping_service,omitempty"`
+	ShippingName    string   `json:"shipping_service_name,omitempty"`
+	ShippingETD     string   `json:"shipping_etd,omitempty"`
 }
 
 type Item struct {
@@ -102,6 +107,12 @@ type Receipt struct {
 	PaymentStatus   string        `json:"payment_status"`
 	ShippingAddress Address       `json:"shipping_address"`
 	Items           []ReceiptItem `json:"items,omitempty"`
+	ShippingCost    int64         `json:"shipping_cost"`
+	ShippingCourier string        `json:"shipping_courier,omitempty"`
+	ShippingService string        `json:"shipping_service,omitempty"`
+	ShippingName    string        `json:"shipping_service_name,omitempty"`
+	ShippingETD     string        `json:"shipping_etd,omitempty"`
+	TotalPayment    int64         `json:"total_payment"`
 }
 
 type Repository interface {
@@ -124,6 +135,17 @@ func (in Input) LineItems() []Item {
 
 func (in *Input) Validate() error {
 	if !ValidRequestID(in.RequestID) || in.AddressID > MaxRupiah || (in.AddressID == 0) == (in.ShippingAddress == nil) {
+		return ErrInput
+	}
+	if in.ShippingCost < 0 || in.ShippingCost > MaxRupiah {
+		return ErrInput
+	}
+	for _, value := range []string{in.ShippingCourier, in.ShippingService, in.ShippingName, in.ShippingETD} {
+		if utf8.RuneCountInString(value) > 100 {
+			return ErrInput
+		}
+	}
+	if in.ShippingCost > 0 && (strings.TrimSpace(in.ShippingCourier) == "" || strings.TrimSpace(in.ShippingService) == "" || strings.TrimSpace(in.ShippingName) == "") {
 		return ErrInput
 	}
 	if in.Items != nil && (len(in.Items) == 0 || len(in.Items) > MaxItems ||
@@ -154,6 +176,9 @@ func (in *Input) Validate() error {
 		if items[i].ProductID == items[i-1].ProductID {
 			return ErrInput
 		}
+	}
+	if total > MaxRupiah-in.ShippingCost {
+		return ErrInput
 	}
 	if a := in.ShippingAddress; a != nil {
 		for _, field := range []*string{&a.RecipientName, &a.Phone, &a.AddressLine, &a.City, &a.Province, &a.PostalCode} {

@@ -126,8 +126,10 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 		code := hex.EncodeToString(random[:])
 		receipt = checkout.Receipt{
 			TransactionCode: "TRX-" + code, RequestID: in.RequestID, OrderCode: "ORD-" + code, ProductName: lines[0].ProductName, Status: "pending",
-			PaymentStatus: checkout.PaymentWaiting,
-			UnitPrice:     lines[0].UnitPrice, ShippingAddress: shipping,
+			PaymentStatus: checkout.PaymentWaiting, ShippingCost: in.ShippingCost,
+			ShippingCourier: in.ShippingCourier, ShippingService: in.ShippingService,
+			ShippingName: in.ShippingName, ShippingETD: in.ShippingETD,
+			UnitPrice: lines[0].UnitPrice, ShippingAddress: shipping,
 		}
 		if len(lines) > 1 {
 			receipt.ProductName = fmt.Sprintf("%s dan %d produk lainnya", lines[0].ProductName, len(lines)-1)
@@ -153,8 +155,13 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 			ID, OrderID, AddressID                 uint64
 			TotalPayment                           int64
 			TransactionCode, Status, PaymentStatus string
+			ShippingCost                           int64
+			ShippingCourier, ShippingService       string
+			ShippingServiceName, ShippingETD       string
 			CreatedAt, UpdatedAt                   time.Time
-		}{OrderID: orderIDs[0], AddressID: addressID, TotalPayment: receipt.Subtotal,
+		}{OrderID: orderIDs[0], AddressID: addressID, TotalPayment: receipt.Subtotal + receipt.ShippingCost,
+			ShippingCost: receipt.ShippingCost, ShippingCourier: receipt.ShippingCourier,
+			ShippingService: receipt.ShippingService, ShippingServiceName: receipt.ShippingName, ShippingETD: receipt.ShippingETD,
 			TransactionCode: receipt.TransactionCode, Status: receipt.Status, PaymentStatus: receipt.PaymentStatus}
 		if err := tx.Table("transaction").Create(&payment).Error; err != nil {
 			return err
@@ -169,6 +176,7 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 		if in.Items != nil {
 			receipt.Items = lines
 		}
+		receipt.TotalPayment = receipt.Subtotal + receipt.ShippingCost
 		snapshot, err := json.Marshal(receipt)
 		if err != nil {
 			return err
