@@ -39,6 +39,8 @@ Kirim `Accept: application/json`. Untuk `POST` pada panduan ini, kirim `Content-
 | `GET` | `/api/part-type-product` | Publik | — | Array string, misalnya `["Custom Made", "Pre Order", "Limited Edition", "Sales Stock", "Ready Stock"]` |
 | `GET` | `/api/admins/active-logo` | Publik | — | `{id, description, image, is_active}` atau `null` |
 
+Pada daftar dan detail produk, `price` adalah harga awal dalam rupiah, `discount_percent` adalah persen diskon, dan `sale_price` adalah harga jual per unit setelah pembulatan ke rupiah terdekat. Admin dapat mengisi `discount_percent` pada tambah atau edit produk dengan nilai 0–100 dan maksimal dua angka desimal. Gunakan 0 untuk menonaktifkan diskon. Produk lama mendapat nilai awal 0 dari migrasi `0006_product_discount.up.sql`.
+
 ### Wilayah dan alamat
 
 | Method | Endpoint | Akses | Body JSON | Respons sukses di `data` |
@@ -247,7 +249,7 @@ Frontend bisa memuat katalog dan konten publik sebelum login. Setelah login atau
 
 ## Checkout produk
 
-Jalankan migrasi `0004_customer_checkout.up.sql` pada database yang sudah memiliki skema dasar, kolom stok, dan kolom harga produk. Checkout membutuhkan JWT customer aktif dan membuat satu pesanan untuk satu produk, dengan jumlah yang dipilih customer. Ongkos kirim dan pembayaran memerlukan konfirmasi Shoplite.
+Terapkan migrasi sampai `0009_checkout_transaction_items.up.sql` sebelum menjalankan versi ini. Hentikan penulisan checkout versi lama selama migrasi agar semua pembayaran per item yang lama tercakup. Checkout membutuhkan JWT customer aktif dan membuat satu pembayaran untuk seluruh produk yang dikonfirmasi bersama. Ongkos kirim dan pembayaran memerlukan konfirmasi Shoplite.
 
 | Metode | Endpoint | Respons sukses |
 | --- | --- | --- |
@@ -275,7 +277,9 @@ Kirim satu dari `address_id` milik customer atau `shipping_address` baru. Alamat
 
 Respons `data` berisi `request_id`, `order_code`, `product_name`, `quantity`, `unit_price`, `subtotal`, `status` dengan nilai awal `pending`, dan salinan `shipping_address`. Server menghitung subtotal dalam rupiah dari harga produk di database. Penyimpanan alamat baru, pesanan, transaksi, pengurangan stok, dan bukti pesanan berlangsung dalam satu transaksi database.
 
-Untuk checkout keranjang, kirim `items` dengan maksimal 20 produk berbeda sebagai pengganti `product_id`, `quantity`, dan `expected_unit_price` di tingkat atas. Tiap objek pada `items` berisi ketiga field tersebut. Tetap kirim `request_id` dan satu alamat seperti pada checkout satu produk. Semua harga dan stok diperiksa sebelum perubahan disimpan. Satu bukti gabungan berisi subtotal seluruh produk dan `items` yang mencatat nama, jumlah, subtotal, serta nomor order tiap produk. Baris order dan transaksi legacy tetap dibuat per produk. Format checkout satu produk dan pengulangan request lama tetap berlaku.
+Untuk checkout keranjang, kirim `items` dengan maksimal 20 produk berbeda sebagai pengganti `product_id`, `quantity`, dan `expected_unit_price` di tingkat atas. Tiap objek pada `items` berisi ketiga field tersebut. Tetap kirim `request_id` dan satu alamat seperti pada checkout satu produk. Semua harga dan stok diperiksa sebelum perubahan disimpan. Satu bukti gabungan berisi subtotal seluruh produk dan `items` yang mencatat nama, jumlah, subtotal, serta nomor order tiap produk. Satu checkout membuat satu baris pembayaran dengan satu `transaction_code` dan total seluruh item. Konfirmasi pada `/api/admins/transaction/{id}/confirm-payment` berlaku untuk semua order dalam checkout tersebut. Pada checkout lama yang sudah dibayar sebagian, `amount_waiting` menunjukkan sisa nominal untuk dikonfirmasi. Status historis yang bertentangan ditampilkan sebagai `mixed` dan memerlukan peninjauan. Format checkout satu produk dan pengulangan request lama tetap berlaku.
+
+Isi `expected_unit_price` dengan `sale_price` terbaru, termasuk angka 0 untuk produk gratis. Go menghitung ulang diskon dari data produk saat checkout. Perubahan harga jual menghasilkan HTTP 409 agar customer dapat memuat ulang ringkasan sebelum menyetujui nominal baru. Bukti pesanan menyimpan harga yang berlaku saat checkout.
 
 HTTP 401 berarti sesi tidak valid, 403 berarti akun tidak aktif, dan 404 berarti alamat atau pesanan tidak ditemukan untuk customer tersebut. HTTP 409 berarti harga, stok, ketersediaan, atau isi pengulangan permintaan tidak sesuai. HTTP 422 berarti input tidak valid.
 

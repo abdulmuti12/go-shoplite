@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/ports"
 	"strings"
+	"time"
 )
 
 var ErrInvalid = errors.New("invalid field")
@@ -29,10 +30,18 @@ func (s *Service) Definition(table string) (Definition, error) {
 	}
 	return d, nil
 }
-func (s *Service) List(ctx context.Context, table string, filter map[string]string, page, size int) (ports.Page, error) {
+func (s *Service) List(ctx context.Context, table string, filter map[string]string, search string, from, to string, page, size int) (ports.Page, error) {
 	d, err := s.Definition(table)
 	if err != nil {
 		return ports.Page{}, err
+	}
+	// Only accept From/To that parse as a real YYYY-MM-DD date; drop malformed
+	// values so they can't ever reach the SQL string as user input.
+	if _, e := time.Parse("2006-01-02", from); e != nil {
+		from = ""
+	}
+	if _, e := time.Parse("2006-01-02", to); e != nil {
+		to = ""
 	}
 	f := map[string]string{}
 	for k, v := range filter {
@@ -43,7 +52,7 @@ func (s *Service) List(ctx context.Context, table string, filter map[string]stri
 	for k, v := range d.DefaultFilter {
 		f[k] = v
 	}
-	return s.Repo.List(ctx, ports.Query{Table: table, Filters: f, Page: page, PerPage: size, Order: "id DESC"})
+	return s.Repo.List(ctx, ports.Query{Table: table, Filters: f, Search: search, From: from, To: to, Page: page, PerPage: size, Order: "id DESC"})
 }
 func (s *Service) Find(ctx context.Context, table string, id any) (map[string]any, error) {
 	if _, e := s.Definition(table); e != nil {

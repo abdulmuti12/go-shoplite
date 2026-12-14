@@ -52,6 +52,7 @@ func main() {
 			{"Promotion", "promotions", "dashboard/promotion"}, {"Customer", "customers", "dashboard/customers"},
 			{"Contact Us", "contact-us", "dashboard/contact-us"}, {"Logo Management", "logoes", "dashboard/logo"},
 			{"Material", "material", "dashboard/material"}, {"Project ", "projects", "dashboard/project"},
+			{"Transaction", "transaction", "dashboard/transaction"},
 		}
 		menuIDs := []uint64{}
 		var dashboardID uint64

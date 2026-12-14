@@ -21,13 +21,14 @@ const MaxItems = 20
 const (
 	PaymentWaiting = "waiting-payment"
 	PaymentPaid    = "paid"
+	PaymentManual  = "paid-manual"
 	PaymentFailed  = "failed"
 	PaymentRefund  = "refunded"
 	PaymentCancel  = "cancel"
 )
 
 var paymentStatuses = map[string]struct{}{
-	PaymentWaiting: {}, PaymentPaid: {}, PaymentFailed: {}, PaymentRefund: {}, PaymentCancel: {},
+	PaymentWaiting: {}, PaymentPaid: {}, PaymentManual: {}, PaymentFailed: {}, PaymentRefund: {}, PaymentCancel: {},
 }
 
 // ValidPaymentStatus reports whether s is one of the allowed payment statuses.
@@ -37,18 +38,20 @@ func ValidPaymentStatus(s string) bool {
 }
 
 var (
-	ErrInput   = errors.New("Data checkout tidak valid.")
-	ErrAddress = errors.New("Alamat pengiriman tidak ditemukan.")
-	ErrProduct = errors.New("Produk sudah tidak tersedia.")
-	ErrStock   = errors.New("Stok produk tidak mencukupi.")
-	ErrPrice   = errors.New("Harga produk berubah. Muat ulang checkout untuk melihat harga terbaru.")
-	ErrRequest = errors.New("Permintaan checkout ini sudah dipakai untuk pesanan berbeda.")
-	ErrAccount = errors.New("Checkout hanya tersedia untuk akun yang aktif.")
-	ErrReceipt = errors.New("Pesanan tidak ditemukan.")
-	requestID  = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-	phone      = regexp.MustCompile(`^\+?[0-9][0-9 ()-]{6,23}$`)
-	nonDigit   = regexp.MustCompile(`[^0-9]`)
-	postalCode = regexp.MustCompile(`^[0-9]{5}$`)
+	ErrInput              = errors.New("Data checkout tidak valid.")
+	ErrAddress            = errors.New("Alamat pengiriman tidak ditemukan.")
+	ErrProduct            = errors.New("Produk sudah tidak tersedia.")
+	ErrStock              = errors.New("Stok produk tidak mencukupi.")
+	ErrPrice              = errors.New("Harga produk berubah. Muat ulang checkout untuk melihat harga terbaru.")
+	ErrRequest            = errors.New("Permintaan checkout ini sudah dipakai untuk pesanan berbeda.")
+	ErrAccount            = errors.New("Checkout hanya tersedia untuk akun yang aktif.")
+	ErrReceipt            = errors.New("Pesanan tidak ditemukan.")
+	ErrPaymentTransaction = errors.New("Transaksi pembayaran tidak ditemukan.")
+	ErrPaymentNotWaiting  = errors.New("Hanya transaksi yang menunggu pembayaran yang dapat dikonfirmasi.")
+	requestID             = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+	phone                 = regexp.MustCompile(`^\+?[0-9][0-9 ()-]{6,23}$`)
+	nonDigit              = regexp.MustCompile(`[^0-9]`)
+	postalCode            = regexp.MustCompile(`^[0-9]{5}$`)
 )
 
 type Address struct {
@@ -77,15 +80,18 @@ type Item struct {
 }
 
 type ReceiptItem struct {
-	ProductID   uint64 `json:"product_id"`
-	OrderCode   string `json:"order_code"`
-	ProductName string `json:"product_name"`
-	Quantity    int32  `json:"quantity"`
-	UnitPrice   int64  `json:"unit_price"`
-	Subtotal    int64  `json:"subtotal"`
+	BasePrice       int64   `json:"base_price,omitempty"`
+	DiscountPercent float64 `json:"discount_percent,omitempty"`
+	ProductID       uint64  `json:"product_id"`
+	OrderCode       string  `json:"order_code"`
+	ProductName     string  `json:"product_name"`
+	Quantity        int32   `json:"quantity"`
+	UnitPrice       int64   `json:"unit_price"`
+	Subtotal        int64   `json:"subtotal"`
 }
 
 type Receipt struct {
+	TransactionCode string        `json:"transaction_code"`
 	RequestID       string        `json:"request_id"`
 	OrderCode       string        `json:"order_code"`
 	ProductName     string        `json:"product_name"`
@@ -101,6 +107,10 @@ type Receipt struct {
 type Repository interface {
 	Place(context.Context, uint64, Input) (Receipt, bool, error)
 	Receipt(context.Context, uint64, string) (Receipt, error)
+}
+
+type PaymentConfirmer interface {
+	ConfirmPayment(context.Context, uint64) (map[string]any, error)
 }
 
 func ValidRequestID(id string) bool { return requestID.MatchString(id) }

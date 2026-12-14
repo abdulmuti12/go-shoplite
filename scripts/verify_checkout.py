@@ -140,6 +140,21 @@ def verify(args):
     assert replies[0][1]['data'] == replies[1][1]['data']
     print('Retry paralel dengan request ID yang sama: HTTP 200 dan 201, hanya satu pesanan', flush=True)
 
+    products = [product(3) for _ in range(3)]
+    cart = {
+        'request_id': str(uuid4()), 'address_id': saved_id,
+        'items': [{'product_id': pid, 'quantity': qty, 'expected_unit_price': 125000}
+                  for pid, qty in zip(products, [1, 1, 2])],
+    }
+    previous_payments = int(sql('SELECT COUNT(*) FROM `transaction`'))
+    grouped = expect('Tiga produk menghasilkan satu pembayaran', browser_checkout(cart, alice_cookie), 201)
+    assert grouped['subtotal'] == 500000 and len(grouped['items']) == 3
+    assert expect('Retry keranjang', browser_checkout(cart, alice_cookie), 200) == grouped
+    assert int(sql('SELECT COUNT(*) FROM `transaction`')) == previous_payments + 1
+    group_id = int(sql(f"SELECT transaction_id FROM customer_checkouts WHERE customer_id={alice} AND request_id='{cart['request_id']}'"))
+    assert sql(f'SELECT total_payment FROM `transaction` WHERE id={group_id}') == '500000'
+    assert sql(f'SELECT COUNT(*) FROM checkout_transaction_orders WHERE transaction_id={group_id}') == '3'
+
     sql(f"UPDATE customers SET status='inactive' WHERE id={bob}")
     expect('Akun nonaktif ditolak', browser_checkout(payload(product(1), shipping_address=address), bob_cookie), 403)
     expect('Stok habis ditolak', browser_checkout(payload(item, shipping_address=address), alice_cookie), 409)

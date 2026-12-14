@@ -1,5 +1,28 @@
 package entity
 
+// SearchColumns lists the per-table columns the generic "search all fields"
+// box may match against. Restricting the set (and keeping it a static allowlist)
+// means a full-text-style search never scans unrelated or secret columns.
+func SearchColumns() map[string][]string {
+	return map[string][]string{
+		"admins":         {"name", "email"},
+		"customers":      {"name", "full_name", "email", "phone_number"},
+		"product":        {"name", "sku_product", "description"},
+		"brands":         {"name", "description"},
+		"category":       {"name"},
+		"order":          {"order_code"},
+		"transaction":    {"transaction_code", "note"},
+		"promotions":     {"name", "description"},
+		"made":           {"name"},
+		"press_releases": {"name"},
+		"projects":       {"name", "architect", "location"},
+		"catalogs":       {"name"},
+		"banner":         {"name"},
+		"roles":          {"name"},
+		"contact_us":     {"name", "email", "phone_number"},
+	}
+}
+
 // AllowedColumns is the domain allowlist of persisted fields, derived from the Laravel schema.
 // No user-supplied table or column names are ever interpolated into SQL.
 func AllowedColumns() map[string]map[string]bool {

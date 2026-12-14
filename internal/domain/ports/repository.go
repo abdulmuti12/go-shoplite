@@ -16,6 +16,8 @@ type CustomerAddressWriter interface {
 type Query struct {
 	Table         string
 	Filters       map[string]string
+	Search        string
+	From, To      string // date range filter on created_at (format YYYY-MM-DD)
 	Page, PerPage int
 	Order         string
 }

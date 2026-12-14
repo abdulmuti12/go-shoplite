@@ -44,6 +44,7 @@ func main() {
 	ttl := time.Duration(cfg.CacheTTLSeconds) * time.Second
 	h := httpapi.New(&crud.Service{Repo: repo, Definitions: definitions}, catalog.Service{Repository: gormrepo.Catalog{DB: db}}, idservice, reset, aux, roles.Service{Repo: idrepo}, cfg, ttl)
 	h.Checkout = gormrepo.Checkouts{DB: db}
+	h.Payments = repo
 	h.Regions = gormrepo.Regions{DB: db}
 	h.Addresses = repo
 

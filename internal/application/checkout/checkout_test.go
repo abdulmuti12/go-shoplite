@@ -52,3 +52,79 @@ func TestLegacyCheckoutKeepsReceiptKeyInput(t *testing.T) {
 		t.Fatal("mixed cart and legacy checkout was accepted")
 	}
 }
+
+func TestPaymentStatusVocabulary(t *testing.T) {
+	for _, status := range []string{"waiting-payment", "paid", "paid-manual", "failed", "refunded", "cancel"} {
+		if !ValidPaymentStatus(status) {
+			t.Errorf("payment status %q should be valid", status)
+		}
+	}
+	for _, status := range []string{"", "pending", "PAID", "paid-manually", " paid "} {
+		if ValidPaymentStatus(status) {
+			t.Errorf("payment status %q should be rejected", status)
+		}
+	}
+}
+
+func TestCheckoutInputValidationMatrix(t *testing.T) {
+	validAddress := Address{
+		RecipientName: " Penerima Uji ", Phone: "0813 5550-1234", AddressLine: " Jl. Uji No. 10 ",
+		City: " Bandung ", Province: " Jawa Barat ", PostalCode: "40111",
+	}
+	base := func() Input {
+		address := validAddress
+		return Input{RequestID: testRequestID, ProductID: 10, Quantity: 2, ExpectedPrice: 125000, ShippingAddress: &address}
+	}
+	tests := []struct {
+		name   string
+		change func(*Input)
+		valid  bool
+	}{
+		{"new address", func(*Input) {}, true},
+		{"saved address", func(in *Input) { in.AddressID = 7; in.ShippingAddress = nil }, true},
+		{"missing address", func(in *Input) { in.ShippingAddress = nil }, false},
+		{"two address sources", func(in *Input) { in.AddressID = 7 }, false},
+		{"invalid request id", func(in *Input) { in.RequestID = "not-a-uuid" }, false},
+		{"zero product", func(in *Input) { in.ProductID = 0 }, false},
+		{"zero quantity", func(in *Input) { in.Quantity = 0 }, false},
+		{"negative price", func(in *Input) { in.ExpectedPrice = -1 }, false},
+		{"subtotal overflow", func(in *Input) { in.Quantity = 2; in.ExpectedPrice = MaxRupiah }, false},
+		{"short phone", func(in *Input) { in.ShippingAddress.Phone = "123" }, false},
+		{"invalid phone characters", func(in *Input) { in.ShippingAddress.Phone = "0812-ABC-999" }, false},
+		{"invalid postal code", func(in *Input) { in.ShippingAddress.PostalCode = "4011" }, false},
+		{"empty trimmed city", func(in *Input) { in.ShippingAddress.City = "  " }, false},
+		{"recipient too long", func(in *Input) { in.ShippingAddress.RecipientName = strings.Repeat("a", 101) }, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			input := base()
+			tc.change(&input)
+			if err := input.Validate(); (err == nil) != tc.valid {
+				t.Fatalf("valid=%v, err=%v, input=%#v", tc.valid, err, input)
+			}
+			if tc.name == "new address" && (input.ShippingAddress.RecipientName != "Penerima Uji" || input.ShippingAddress.City != "Bandung") {
+				t.Fatalf("address was not normalized: %#v", input.ShippingAddress)
+			}
+		})
+	}
+}
+
+func TestCartCheckoutLimitsAndCanonicalOrder(t *testing.T) {
+	items := make([]Item, MaxItems)
+	for i := range items {
+		items[i] = Item{ProductID: uint64(MaxItems - i), Quantity: 1, ExpectedPrice: 1}
+	}
+	input := Input{RequestID: testRequestID, AddressID: 7, Items: items}
+	if err := input.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for i, item := range input.Items {
+		if item.ProductID != uint64(i+1) {
+			t.Fatalf("items are not sorted canonically: %#v", input.Items)
+		}
+	}
+	input.Items = append(input.Items, Item{ProductID: MaxItems + 1, Quantity: 1, ExpectedPrice: 1})
+	if err := input.Validate(); err == nil {
+		t.Fatal("cart above MaxItems was accepted")
+	}
+}

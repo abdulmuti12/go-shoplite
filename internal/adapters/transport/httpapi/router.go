@@ -29,6 +29,7 @@ type Handler struct {
 	CRUD      *crud.Service
 	Catalog   catalog.Service
 	Checkout  checkout.Repository
+	Payments  checkout.PaymentConfirmer
 	Identity  identity.Service
 	Regions   regions.Repository
 	Addresses ports.CustomerAddressWriter
@@ -92,6 +93,7 @@ func (h *Handler) register() {
 	} {
 		h.add(r.method, "/api/admins/"+r.path, r.table, r.action, r.auth)
 	}
+	h.add("POST", "/api/admins/transaction/{id}/confirm-payment", "transaction", "transaction-confirm-payment", "admin")
 	for _, x := range []struct {
 		path, table string
 		ro          bool

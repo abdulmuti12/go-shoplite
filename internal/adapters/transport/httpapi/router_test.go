@@ -30,6 +30,9 @@ func TestCriticalRoutesRegistered(t *testing.T) {
 		{Method: http.MethodPost, Pattern: "/api/customers/register"},
 		{Method: http.MethodGet, Pattern: "/api/customers/get-province"},
 		{Method: http.MethodPost, Pattern: "/api/customers/create-address"},
+		{Method: http.MethodPost, Pattern: "/api/customers/checkout"},
+		{Method: http.MethodGet, Pattern: "/api/customers/checkout/{id}"},
+		{Method: http.MethodPost, Pattern: "/api/admins/transaction/{id}/confirm-payment"},
 	} {
 		found := false
 		for _, actual := range h.Routes {
@@ -44,6 +47,19 @@ func TestCriticalRoutesRegistered(t *testing.T) {
 	}
 }
 
+func TestTransactionConfirmationRouteIsAdminOnly(t *testing.T) {
+	h := New(nil, catalog.Service{}, identity.Service{}, identity.ResetService{}, nil, roles.Service{}, config.Config{}, time.Minute)
+	for _, route := range h.Routes {
+		if route.Method == http.MethodPost && route.Pattern == "/api/admins/transaction/{id}/confirm-payment" {
+			if route.Auth != "admin" || route.Table != "transaction" || route.Action != "transaction-confirm-payment" {
+				t.Fatalf("unsafe confirmation route: %#v", route)
+			}
+			return
+		}
+	}
+	t.Fatal("transaction confirmation route not found")
+}
+
 // TestAdminEditRoutesCarryTable guards against the regression where the
 // /api/admins/*-edit/{id} routes were registered with an empty Table field,
 // which made crud.go look up CRUD.Definitions[""] and fail with
@@ -52,16 +68,16 @@ func TestCriticalRoutesRegistered(t *testing.T) {
 func TestAdminEditRoutesCarryTable(t *testing.T) {
 	h := New(nil, catalog.Service{}, identity.Service{}, identity.ResetService{}, nil, roles.Service{}, config.Config{}, time.Minute)
 	wants := map[string]string{
-		"/api/admins/adminEdit/{id}":            "admins",
-		"/api/admins/banner-edit/{id}":          "banner",
-		"/api/admins/made-edit/{id}":            "made",
-		"/api/admins/brand-edit/{id}":           "brands",
-		"/api/admins/edit-product/{id}":         "product",
-		"/api/admins/edit-promotion/{id}":       "promotions",
-		"/api/admins/edit-pressrelease/{id}":    "press_releases",
-		"/api/admins/edit-project/{id}":         "projects",
-		"/api/admins/edit-catalog/{id}":         "catalogs",
-		"/api/admins/logo-edit/{id}":            "logos",
+		"/api/admins/adminEdit/{id}":         "admins",
+		"/api/admins/banner-edit/{id}":       "banner",
+		"/api/admins/made-edit/{id}":         "made",
+		"/api/admins/brand-edit/{id}":        "brands",
+		"/api/admins/edit-product/{id}":      "product",
+		"/api/admins/edit-promotion/{id}":    "promotions",
+		"/api/admins/edit-pressrelease/{id}": "press_releases",
+		"/api/admins/edit-project/{id}":      "projects",
+		"/api/admins/edit-catalog/{id}":      "catalogs",
+		"/api/admins/logo-edit/{id}":         "logos",
 	}
 	for pattern, table := range wants {
 		found := false

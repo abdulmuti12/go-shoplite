@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
+	"github.com/theluxuryasia/api-backend-lap-go/internal/application/checkout"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,7 +27,7 @@ var resourceFields = map[string][]string{
 	"contact_us":     {"id", "name", "email", "phone_number", "description", "created_at", "updated_at"},
 	"customers":      {"id", "name", "full_name", "email", "phone_number", "status"},
 	"order":          {"id", "order_code", "id_product", "qty", "status", "customer_id", "description", "created_at", "updated_at"},
-	"transaction":    {"id", "transaction_code", "order_id", "total_payment", "status", "payment_status", "note", "address_id", "created_at", "updated_at"},
+	"transaction":    {"id", "transaction_code", "order_id", "total_payment", "amount_waiting", "status", "payment_status", "note", "address_id", "customer_name", "address_info", "created_at", "updated_at"},
 }
 var detailFields = map[string][]string{
 	"admins":         {"id", "name", "email", "role", "status", "last_login", "created_at", "updated_at"},
@@ -81,6 +83,129 @@ func (h *Handler) madeSummary(ctx context.Context, id uint64) []map[string]any {
 	}
 	return a
 }
+func (h *Handler) customerIDFor(ctx context.Context, row map[string]any) any {
+	if c := row["customer_id"]; c != nil {
+		return c
+	}
+	if o := row["order_id"]; o != nil {
+		return h.relatedID(ctx, "order", o, "customer_id")
+	}
+	if a := row["address_id"]; a != nil {
+		return h.relatedID(ctx, "addresses", a, "user_id")
+	}
+	return nil
+}
+func (h *Handler) relatedID(ctx context.Context, table string, id any, field string) any {
+	if id == nil || str(id) == "" {
+		return nil
+	}
+	rows, e := h.CRUD.Repo.All(ctx, table, map[string]any{"id": id})
+	if e != nil || len(rows) == 0 {
+		return nil
+	}
+	return rows[0][field]
+}
+func (h *Handler) customerName(ctx context.Context, row map[string]any) any {
+	id := h.customerIDFor(ctx, row)
+	if id == nil {
+		return nil
+	}
+	rows, e := h.CRUD.Repo.All(ctx, "customers", map[string]any{"id": id})
+	if e != nil || len(rows) == 0 {
+		return nil
+	}
+	if name := str(rows[0]["name"]); name != "" {
+		return name
+	}
+	return rows[0]["full_name"]
+}
+func (h *Handler) addressSummary(ctx context.Context, row map[string]any) any {
+	id := row["address_id"]
+	if id == nil || str(id) == "" {
+		return nil
+	}
+	rows, e := h.CRUD.Repo.All(ctx, "addresses", map[string]any{"id": id})
+	if e != nil || len(rows) == 0 {
+		return nil
+	}
+	a := rows[0]
+	city := str(a["city_name"])
+	if city == "" {
+		city = str(a["city"])
+	}
+	province := str(a["province_name"])
+	if province == "" {
+		province = str(a["province"])
+	}
+	district := str(a["district_name"])
+	if district == "" {
+		district = str(a["district"])
+	}
+	parts := []string{}
+	if line := str(a["address_line"]); line != "" {
+		parts = append(parts, line)
+	}
+	if district != "" {
+		parts = append(parts, district)
+	}
+	if city != "" {
+		parts = append(parts, city)
+	}
+	if province != "" {
+		parts = append(parts, province)
+	}
+	if p := str(a["postal_code"]); p != "" {
+		parts = append(parts, "Kodepos "+p)
+	}
+	if r := str(a["recipient_name"]); r != "" {
+		parts = append(parts, "Atensi: "+r)
+	}
+	return strings.Join(parts, ", ")
+}
+func (h *Handler) transactionProducts(r *http.Request, row map[string]any, detail bool) []map[string]any {
+	var snapshot checkout.Receipt
+	_ = json.Unmarshal([]byte(str(row["checkout_snapshot"])), &snapshot)
+	items := snapshot.Items
+	if len(items) == 0 {
+		if row["order_id"] == nil {
+			return []map[string]any{}
+		}
+		order, err := h.CRUD.Repo.Find(r.Context(), "order", row["order_id"])
+		if err != nil {
+			return []map[string]any{}
+		}
+		line := checkout.ReceiptItem{ProductID: uintID(order["id_product"]), Quantity: int32(uintID(order["qty"])),
+			ProductName: snapshot.ProductName, UnitPrice: snapshot.UnitPrice, Subtotal: snapshot.Subtotal}
+		if snapshot.RequestID == "" && line.Quantity > 0 {
+			line.Subtotal = int64(uintID(row["total_payment"]))
+			line.UnitPrice = line.Subtotal / int64(line.Quantity)
+		}
+		items = []checkout.ReceiptItem{line}
+	}
+	products := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		product := map[string]any{"id": item.ProductID, "name": item.ProductName, "qty": item.Quantity,
+			"price": item.UnitPrice, "subtotal": item.Subtotal}
+		if detail || item.ProductName == "" {
+			if raw, err := h.CRUD.Repo.Find(r.Context(), "product", item.ProductID); err == nil {
+				if item.ProductName == "" {
+					product["name"] = raw["name"]
+				}
+				product["image1"] = h.asset(raw["image1"])
+				product["sku_product"] = raw["sku_product"]
+				product["brand"] = h.relatedName(r.Context(), "brands", raw["brand_id"])
+				product["category"] = h.relatedName(r.Context(), "category", raw["category_id"])
+			}
+		}
+		if item.BasePrice > item.UnitPrice {
+			product["price_before"] = item.BasePrice
+			product["discount_percent"] = item.DiscountPercent
+		}
+		products = append(products, product)
+	}
+	return products
+}
+
 func (h *Handler) present(r *http.Request, table string, raw map[string]any, detail bool) map[string]any {
 	fields := resourceFields[table]
 	if detail {
@@ -138,6 +263,10 @@ func (h *Handler) present(r *http.Request, table string, raw map[string]any, det
 		}
 	case "catalogs", "press_releases", "promotions", "projects":
 		result["brand"] = h.relatedName(ctx, "brands", raw["brand_id"])
+	case "transaction":
+		result["customer_name"] = h.customerName(ctx, raw)
+		result["address_info"] = h.addressSummary(ctx, raw)
+		result["product"] = h.transactionProducts(r, raw, detail)
 	}
 	// Source resource intentionally has image URLs for only selected resource fields.
 	image := func(k string) {

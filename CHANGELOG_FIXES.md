@@ -1,5 +1,47 @@
 # CHANGELOG_FIXES — API_BACKEND_GORMs
 
+### Fix #9 — Satu checkout membuat satu pembayaran
+
+| Item | Detail |
+|---|---|
+| Tanggal | 2026-12-10 |
+| File | `migrations/0009_checkout_transaction_items.up.sql`, `gormrepo/checkout.go`, `gormrepo/transaction.go`, `httpapi/presenter.go` |
+| Masalah | Admin harus mengonfirmasi satu pembayaran per produk walaupun customer menyelesaikan checkout sekali. |
+| Akar | Checkout menyimpan transaksi untuk setiap baris order dan daftar admin membaca baris tersebut langsung. |
+| Fix | Simpan satu pembayaran untuk checkout baru. Hubungkan setiap baris order ke pembayaran, kelompokkan pembayaran lama melalui relasi yang berasal dari bukti checkout, dan konfirmasi seluruh sisa dalam satu operasi. Gunakan nama dan harga dari bukti pembelian. |
+| Verifikasi | Tiga produk menghasilkan satu pembayaran Rp400.000. Dua konfirmasi bersamaan menghasilkan HTTP 200 dan 409. Checkout lama yang dibayar sebagian hanya menyisakan Rp310.000 untuk dikonfirmasi. Daftar lokal menampilkan 4 transaksi dari 6 baris historis dengan total nominal yang sama. |
+| Pelajaran | Pisahkan rincian barang dari pembayaran dan serialkan konfirmasi pada baris pembayaran induk. |
+| Log Keyword | `checkout_transaction_orders`, `checkout_payments`, `amount_waiting` |
+| Deploy | Migrasi 0009 dan API 8080 aktif di XAMPP lokal. |
+
+### Fix #8 — Receipt checkout memakai status pembayaran transaksi terbaru
+
+| Item | Detail |
+|---|---|
+| Tanggal | 2026-12-09 |
+| File | `internal/adapters/repository/gormrepo/checkout.go` |
+| Masalah | Receipt customer tetap mengembalikan `waiting-payment` setelah `transaction.payment_status` berubah. |
+| Akar | `Receipt` hanya melakukan unmarshal `customer_checkouts.receipt_json`, yaitu snapshot immutable saat checkout dibuat. |
+| Fix | Setelah memvalidasi receipt milik customer, baca `payment_status` berdasarkan `transaction_id` tepercaya dan timpa nilai snapshot sebelum respons dikirim. |
+| Verifikasi | Seluruh test Go lulus. Test database read-only memeriksa 3 receipt: 3/3 snapshot terbukti tertinggal dan 3/3 hasil `Receipt` sama dengan status transaksi terbaru. Binary berhasil dibangun dan API lokal aktif kembali di port 8080. |
+| Pelajaran | Snapshot cocok untuk rincian harga/alamat, tetapi state mutable seperti pembayaran harus di-refresh dari tabel sumber. Relasi transaksi harus berasal dari record checkout terotorisasi, bukan ID dari client. |
+| Log Keyword | `receipt-payment-refresh`, `customer_checkouts.transaction_id`, `stale receipt_json`, `payment_status` |
+| Deploy | ✅ LIVE lokal 2026-12-09; API direstart dengan binary terverifikasi. |
+
+### Fix #7 — Diskon produk dipakai oleh katalog dan transaksi
+
+| Item | Detail |
+|---|---|
+| Tanggal | 2026-12-06 |
+| File | `migrations/0006_product_discount.up.sql`, `internal/domain/entity/product_price.go`, API produk dan checkout |
+| Masalah | Produk belum menyimpan persentase diskon. Checkout memakai harga awal. |
+| Akar | Katalog dan transaksi hanya membaca kolom `price`. |
+| Fix | Tambahkan `discount_percent` 0–100 dengan dua angka desimal. Pakai perhitungan rupiah yang sama di katalog dan checkout. Pertahankan harga serta stok ketika field tersebut dilewati pada edit produk. |
+| Verifikasi | 22 pemeriksaan HTTP fixture dan seluruh tes Go lulus. Diskon 25% untuk harga awal Rp100.002 mencatat Rp75.002 per unit dan Rp150.004 untuk dua unit. Harga lama ditolak dengan 409, diskon 100% mencatat Rp0, dua produk pra-migrasi tetap berdiskon 0%. |
+| Pelajaran | Hitung harga jual dari data produk di bawah lock checkout dan simpan harga hasil perhitungan pada bukti. Harga nol harus dikonfirmasi secara eksplisit. |
+| Log Keyword | `0006_product_discount`, `discount_percent`, `sale_price` |
+| Deploy | Migrasi dan API diverifikasi di XAMPP lokal. |
+
 ### Fix #6 — Checkout keranjang memproses beberapa produk secara atomik
 
 | Bidang | Detail |

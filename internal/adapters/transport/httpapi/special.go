@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"errors"
 	"fmt"
+	"github.com/theluxuryasia/api-backend-lap-go/internal/application/checkout"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/domain/ports"
 	"net/http"
 	"strconv"
@@ -122,6 +124,9 @@ func (h *Handler) special(w http.ResponseWriter, r *http.Request, route Route, a
 		}
 		success(w, nil, "Logo berhasil diaktifkan")
 		return
+	case "transaction-confirm-payment":
+		h.confirmTransactionPayment(w, r, args["id"])
+		return
 	case "dashboard":
 		key := "dashboard:counts"
 		if cached, ok := h.Cache.Get(key); ok {
@@ -194,7 +199,7 @@ func (h *Handler) special(w http.ResponseWriter, r *http.Request, route Route, a
 			success(w, cached, "Success Load Data")
 			return
 		}
-		page, e := h.CRUD.List(ctx, "promotions", map[string]string{"status": "active"}, 1, 1)
+		page, e := h.CRUD.List(ctx, "promotions", map[string]string{"status": "active"}, "", "", "", 1, 1)
 		if e != nil {
 			h.handleError(w, e)
 			return
@@ -325,6 +330,38 @@ func (h *Handler) address(w http.ResponseWriter, r *http.Request, act string) {
 		return
 	}
 	h.saveAddress(w, r, act == "update-address", body)
+}
+
+// confirmTransactionPayment marks a waiting-payment transaction as paid manually.
+// It is an admin testing action: it sets payment_status to "paid-manual" and moves
+// the order-level "status" from "pending" to "processed" (also mirrored on the
+// linked order row) so customers no longer see it as awaiting payment.
+func (h *Handler) confirmTransactionPayment(w http.ResponseWriter, r *http.Request, idStr string) {
+	id := uintID(idStr)
+	if id == 0 {
+		writeErr(w, 404, "Data tidak ditemukan", "Invalid ID")
+		return
+	}
+	if h.Payments == nil {
+		h.handleError(w, errors.New("payment confirmer unavailable"))
+		return
+	}
+	record, e := h.Payments.ConfirmPayment(r.Context(), id)
+	if errors.Is(e, checkout.ErrPaymentTransaction) {
+		writeErr(w, 404, "Data tidak ditemukan", e.Error())
+		return
+	}
+	if errors.Is(e, checkout.ErrPaymentNotWaiting) {
+		writeErr(w, 409, "Gagal konfirmasi pembayaran", e.Error())
+		return
+	}
+	if e != nil {
+		h.handleError(w, e)
+		return
+	}
+	h.invalidateTable("transaction")
+	h.invalidateTable("order")
+	success(w, h.present(r, "transaction", record, false), "Pembayaran dikonfirmasi manual")
 }
 
 // setHeaderCache sets HTTP cache-control headers for the given response.

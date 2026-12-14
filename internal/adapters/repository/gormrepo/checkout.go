@@ -40,16 +40,32 @@ func (Checkouts) lookup(db *gorm.DB, customerID uint64, requestID string) (check
 	return record, err
 }
 
+func receiptFromRecord(db *gorm.DB, record checkoutRecord) (receipt checkout.Receipt, err error) {
+	if err = json.Unmarshal([]byte(record.ReceiptJSON), &receipt); err != nil {
+		return receipt, err
+	}
+	// The receipt JSON is an immutable checkout snapshot. Payment state is
+	// mutable, so always refresh it from the transaction owned by this receipt.
+	var payment struct{ PaymentStatus, Status, TransactionCode string }
+	if err = db.Table("checkout_payments").Select("payment_status", "status", "transaction_code").Where("id = ?", record.TransactionID).Take(&payment).Error; err != nil {
+		return receipt, err
+	}
+	receipt.PaymentStatus = payment.PaymentStatus
+	receipt.Status = payment.Status
+	receipt.TransactionCode = payment.TransactionCode
+	return receipt, nil
+}
+
 func (r Checkouts) Receipt(ctx context.Context, customerID uint64, requestID string) (receipt checkout.Receipt, err error) {
-	record, err := r.lookup(r.DB.WithContext(ctx), customerID, requestID)
+	db := r.DB.WithContext(ctx)
+	record, err := r.lookup(db, customerID, requestID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return receipt, checkout.ErrReceipt
 	}
 	if err != nil {
 		return receipt, err
 	}
-	err = json.Unmarshal([]byte(record.ReceiptJSON), &receipt)
-	return receipt, err
+	return receiptFromRecord(db, record)
 }
 
 func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Input) (checkout.Receipt, bool, error) {
@@ -80,7 +96,8 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 			if record.RequestHash != hash {
 				return checkout.ErrRequest
 			}
-			return json.Unmarshal([]byte(record.ReceiptJSON), &receipt)
+			receipt, err = receiptFromRecord(tx, record)
+			return err
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -108,7 +125,7 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 		}
 		code := hex.EncodeToString(random[:])
 		receipt = checkout.Receipt{
-			RequestID: in.RequestID, OrderCode: "ORD-" + code, ProductName: lines[0].ProductName, Status: "pending",
+			TransactionCode: "TRX-" + code, RequestID: in.RequestID, OrderCode: "ORD-" + code, ProductName: lines[0].ProductName, Status: "pending",
 			PaymentStatus: checkout.PaymentWaiting,
 			UnitPrice:     lines[0].UnitPrice, ShippingAddress: shipping,
 		}
@@ -116,7 +133,7 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 			receipt.ProductName = fmt.Sprintf("%s dan %d produk lainnya", lines[0].ProductName, len(lines)-1)
 			receipt.UnitPrice = 0
 		}
-		var firstTransactionID uint64
+		orderIDs := make([]uint64, 0, len(lines))
 		for i := range lines {
 			line := &lines[i]
 			lineCode := code
@@ -124,15 +141,30 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 				lineCode = fmt.Sprintf("%s-%d", code, i+1)
 			}
 			line.OrderCode = "ORD-" + lineCode
-			transactionID, err := saveCheckoutLine(tx, customerID, addressID, *line, lineCode, receipt.Status, receipt.PaymentStatus)
+			orderID, err := saveCheckoutLine(tx, customerID, *line, receipt.Status)
 			if err != nil {
 				return err
 			}
-			if i == 0 {
-				firstTransactionID = transactionID
-			}
+			orderIDs = append(orderIDs, orderID)
 			receipt.Quantity += line.Quantity
 			receipt.Subtotal += line.Subtotal
+		}
+		payment := struct {
+			ID, OrderID, AddressID                 uint64
+			TotalPayment                           int64
+			TransactionCode, Status, PaymentStatus string
+			CreatedAt, UpdatedAt                   time.Time
+		}{OrderID: orderIDs[0], AddressID: addressID, TotalPayment: receipt.Subtotal,
+			TransactionCode: receipt.TransactionCode, Status: receipt.Status, PaymentStatus: receipt.PaymentStatus}
+		if err := tx.Table("transaction").Create(&payment).Error; err != nil {
+			return err
+		}
+		links := make([]map[string]any, 0, len(orderIDs))
+		for _, id := range orderIDs {
+			links = append(links, map[string]any{"order_id": id, "transaction_id": payment.ID})
+		}
+		if err := tx.Table("checkout_transaction_orders").Create(&links).Error; err != nil {
+			return err
 		}
 		if in.Items != nil {
 			receipt.Items = lines
@@ -141,7 +173,7 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 		if err != nil {
 			return err
 		}
-		record = checkoutRecord{CustomerID: customerID, RequestID: in.RequestID, RequestHash: hash, TransactionID: firstTransactionID, ReceiptJSON: string(snapshot)}
+		record = checkoutRecord{CustomerID: customerID, RequestID: in.RequestID, RequestHash: hash, TransactionID: payment.ID, ReceiptJSON: string(snapshot)}
 		if err := tx.Table("customer_checkouts").Create(&record).Error; err != nil {
 			return err
 		}
@@ -180,12 +212,12 @@ func checkoutProduct(tx *gorm.DB, lock clause.Locking, item checkout.Item) (chec
 		return checkout.ReceiptItem{}, checkout.ErrStock
 	}
 	return checkout.ReceiptItem{
-		ProductID: item.ProductID, ProductName: product.Name, UnitPrice: price,
+		ProductID: item.ProductID, ProductName: product.Name, UnitPrice: price, BasePrice: product.Price, DiscountPercent: discount.Percent(),
 		Quantity: item.Quantity, Subtotal: price * int64(item.Quantity),
 	}, nil
 }
 
-func saveCheckoutLine(tx *gorm.DB, customerID, addressID uint64, line checkout.ReceiptItem, code, status, paymentStatus string) (uint64, error) {
+func saveCheckoutLine(tx *gorm.DB, customerID uint64, line checkout.ReceiptItem, status string) (uint64, error) {
 	order := struct {
 		ID, IDProduct, CustomerID uint64
 		OrderCode, Status         string
@@ -193,16 +225,6 @@ func saveCheckoutLine(tx *gorm.DB, customerID, addressID uint64, line checkout.R
 		CreatedAt, UpdatedAt      time.Time
 	}{IDProduct: line.ProductID, CustomerID: customerID, OrderCode: line.OrderCode, Status: status, Qty: line.Quantity}
 	if err := tx.Table("order").Create(&order).Error; err != nil {
-		return 0, err
-	}
-	payment := struct {
-		ID, OrderID, AddressID          uint64
-		TotalPayment                    int64
-		TransactionCode, Status         string
-		PaymentStatus                   string
-		CreatedAt, UpdatedAt            time.Time
-	}{OrderID: order.ID, AddressID: addressID, TotalPayment: line.Subtotal, TransactionCode: "TRX-" + code, Status: status, PaymentStatus: paymentStatus}
-	if err := tx.Table("transaction").Create(&payment).Error; err != nil {
 		return 0, err
 	}
 	update := tx.Table("product").Where("id = ? AND stock >= ?", line.ProductID, line.Quantity).
@@ -213,7 +235,7 @@ func saveCheckoutLine(tx *gorm.DB, customerID, addressID uint64, line checkout.R
 	if update.RowsAffected != 1 {
 		return 0, checkout.ErrStock
 	}
-	return payment.ID, nil
+	return order.ID, nil
 }
 
 func checkoutAddress(tx *gorm.DB, customerID uint64, in checkout.Input) (uint64, checkout.Address, error) {

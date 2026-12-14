@@ -32,6 +32,12 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 				q[k] = v[0]
 			}
 		}
+		search := q["search"]
+		delete(q, "search")
+		from := q["created_from"]
+		delete(q, "created_from")
+		to := q["created_to"]
+		delete(q, "created_to")
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 		if page < 1 {
 			page = 1
@@ -46,7 +52,7 @@ func (h *Handler) crud(w http.ResponseWriter, r *http.Request, route Route, args
 		if isPublic && table == "product" {
 			q["status"] = "active"
 		}
-		p, e := h.CRUD.List(r.Context(), table, q, page, size)
+		p, e := h.CRUD.List(r.Context(), table, q, search, from, to, page, size)
 		if e != nil {
 			h.handleError(w, e)
 			return

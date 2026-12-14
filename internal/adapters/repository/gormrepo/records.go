@@ -14,17 +14,25 @@ import (
 var ErrNotFound = errors.New("record not found")
 
 type Records struct {
-	DB      *gorm.DB
-	Columns map[string]map[string]bool
+	DB         *gorm.DB
+	Columns    map[string]map[string]bool
+	SearchCols map[string][]string
 }
 
-func NewRecords(db *gorm.DB) Records { return Records{DB: db, Columns: entity.AllowedColumns()} }
+func NewRecords(db *gorm.DB) Records { return Records{DB: db, Columns: entity.AllowedColumns(), SearchCols: entity.SearchColumns()} }
 func (r Records) check(table string) error {
 	if _, ok := r.Columns[table]; !ok {
 		return fmt.Errorf("unknown table %q", table)
 	}
 	return nil
 }
+func readTable(table string) string {
+	if table == "transaction" {
+		return "checkout_payments"
+	}
+	return table
+}
+
 func (r Records) List(ctx context.Context, q ports.Query) (ports.Page, error) {
 	if e := r.check(q.Table); e != nil {
 		return ports.Page{}, e
@@ -38,7 +46,7 @@ func (r Records) List(ctx context.Context, q ports.Query) (ports.Page, error) {
 	if q.PerPage > 100 {
 		q.PerPage = 100
 	}
-	tx := r.DB.WithContext(ctx).Table(q.Table)
+	tx := r.DB.WithContext(ctx).Table(readTable(q.Table))
 	for k, v := range q.Filters {
 		if !r.Columns[q.Table][k] {
 			continue
@@ -47,6 +55,21 @@ func (r Records) List(ctx context.Context, q ports.Query) (ports.Page, error) {
 			tx = tx.Where("`"+k+"` = ?", v)
 		} else {
 			tx = tx.Where("`"+k+"` LIKE ?", "%"+v+"%")
+		}
+	}
+	if q.Search != "" {
+		if clause, args := searchClause(r.SearchCols, q.Table, q.Search); clause != "" {
+			tx = tx.Where(clause, args...)
+		}
+	}
+	// Date-range filter on created_at. `To` is inclusive of the whole day, so
+	// we extend it to end-of-day (23:59:59) so a single-day filter still works.
+	if r.Columns[q.Table]["created_at"] {
+		if q.From != "" {
+			tx = tx.Where("`created_at` >= ?", q.From+" 00:00:00")
+		}
+		if q.To != "" {
+			tx = tx.Where("`created_at` <= ?", q.To+" 23:59:59")
 		}
 	}
 	var count int64
@@ -67,12 +90,33 @@ func (r Records) List(ctx context.Context, q ports.Query) (ports.Page, error) {
 	}
 	return ports.Page{Rows: rows, Total: count, Page: q.Page, PerPage: q.PerPage}, nil
 }
+// searchClause builds "c1 LIKE ? OR c2 LIKE ? ..." with one bound arg per column.
+// Column names come from the static allowlist; the search term is a bound param,
+// so it can never break out of the SQL. Returns "" when the table has no
+// searchable columns, leaving the query unfiltered.
+func searchClause(cols map[string][]string, table, term string) (string, []any) {
+	fields := cols[table]
+	if len(fields) == 0 {
+		return "", nil
+	}
+	args := make([]any, len(fields))
+	var b strings.Builder
+	for i, c := range fields {
+		if i > 0 {
+			b.WriteString(" OR ")
+		}
+		b.WriteString("`" + c + "` LIKE ?")
+		args[i] = "%" + term + "%"
+	}
+	return b.String(), args
+}
+
 func (r Records) Find(ctx context.Context, table string, id any) (map[string]any, error) {
 	if e := r.check(table); e != nil {
 		return nil, e
 	}
 	row := map[string]any{}
-	e := r.DB.WithContext(ctx).Table(table).Where("id = ?", id).Take(&row).Error
+	e := r.DB.WithContext(ctx).Table(readTable(table)).Where("id = ?", id).Take(&row).Error
 	if errors.Is(e, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -151,7 +195,7 @@ func (r Records) All(ctx context.Context, table string, filters map[string]any) 
 	if e := r.check(table); e != nil {
 		return nil, e
 	}
-	q := r.DB.WithContext(ctx).Table(table)
+	q := r.DB.WithContext(ctx).Table(readTable(table))
 	for k, v := range filters {
 		if !r.Columns[table][k] {
 			return nil, errors.New("invalid filter field")
@@ -172,7 +216,7 @@ func (r Records) Count(ctx context.Context, table string, filters map[string]any
 	if e := r.check(table); e != nil {
 		return 0, e
 	}
-	q := r.DB.WithContext(ctx).Table(table)
+	q := r.DB.WithContext(ctx).Table(readTable(table))
 	for k, v := range filters {
 		if !r.Columns[table][k] {
 			return 0, errors.New("invalid filter field")
