@@ -111,7 +111,7 @@ func TestCheckoutInputValidationMatrix(t *testing.T) {
 
 func TestShippingCostValidation(t *testing.T) {
 	address := Address{RecipientName: "Penerima", Phone: "08123456789", AddressLine: "Jl. Uji", City: "Bandung", Province: "Jawa Barat", PostalCode: "40111"}
-	in := Input{RequestID: testRequestID, ProductID: 10, Quantity: 1, ExpectedPrice: 125000, ShippingAddress: &address, ShippingCost: 18000, ShippingCourier: "jne", ShippingService: "REG"}
+	in := Input{RequestID: testRequestID, ProductID: 10, Quantity: 1, ExpectedPrice: 125000, ShippingAddress: &address, ShippingCost: 18000, ShippingCourier: "jne", ShippingService: "REG", ShippingName: "JNE Reguler"}
 	if err := in.Validate(); err != nil {
 		t.Fatalf("valid shipping fields rejected: %v", err)
 	}

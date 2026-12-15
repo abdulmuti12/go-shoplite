@@ -30,6 +30,7 @@ type Handler struct {
 	Catalog   catalog.Service
 	Checkout  checkout.Repository
 	Payments  checkout.PaymentConfirmer
+	Lifecycle checkout.LifecycleRepository
 	Identity  identity.Service
 	Regions   regions.Repository
 	Addresses ports.CustomerAddressWriter
@@ -94,6 +95,7 @@ func (h *Handler) register() {
 		h.add(r.method, "/api/admins/"+r.path, r.table, r.action, r.auth)
 	}
 	h.add("POST", "/api/admins/transaction/{id}/confirm-payment", "transaction", "transaction-confirm-payment", "admin")
+	h.add("POST", "/api/admins/transaction/{id}/fulfillment/{operation}", "", "transaction-fulfillment", "admin")
 	for _, x := range []struct {
 		path, table string
 		ro          bool
@@ -142,6 +144,8 @@ func (h *Handler) register() {
 		{"POST", "get-postal-code", "get-postal-code"}, {"POST", "create-address", "create-address"},
 		{"GET", "get-addresses", "get-addresses"}, {"POST", "update-address", "update-address"}, {"POST", "delete-address", "delete-address"},
 		{"POST", "checkout", "checkout"}, {"GET", "checkout/{id}", "checkout-receipt"},
+		{"GET", "orders", "checkout-history"},
+		{"POST", "checkout/{id}/cancel", "checkout-cancel"},
 		{"GET", "project/list", "project-list"}, {"GET", "contact_us/{id}", "contact-legacy"},
 	} {
 		h.add(x.method, "/api/customers/"+x.path, "", x.action, "customer")

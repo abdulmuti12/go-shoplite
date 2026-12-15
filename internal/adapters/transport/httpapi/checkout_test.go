@@ -66,6 +66,8 @@ type fakeCheckoutRepository struct {
 	actorID uint64
 	input   checkout.Input
 	id      string
+	page    int
+	history checkout.OrderHistory
 }
 
 func (f *fakeCheckoutRepository) Place(_ context.Context, customerID uint64, input checkout.Input) (checkout.Receipt, bool, error) {
@@ -76,6 +78,46 @@ func (f *fakeCheckoutRepository) Place(_ context.Context, customerID uint64, inp
 func (f *fakeCheckoutRepository) Receipt(_ context.Context, customerID uint64, id string) (checkout.Receipt, error) {
 	f.actorID, f.id = customerID, id
 	return f.receipt, f.err
+}
+
+func (f *fakeCheckoutRepository) History(_ context.Context, customerID uint64, page int) (checkout.OrderHistory, error) {
+	f.actorID, f.page = customerID, page
+	return f.history, f.err
+}
+
+func TestCustomerOrderHistoryUsesSessionAccountAndValidatesPage(t *testing.T) {
+	for _, test := range []struct {
+		query string
+		page  int
+		code  int
+	}{
+		{"", 1, http.StatusOK},
+		{"?page=2&customer_id=72", 2, http.StatusOK},
+		{"?page=0", 0, http.StatusUnprocessableEntity},
+		{"?page=1&page=2", 0, http.StatusUnprocessableEntity},
+		{"?page=999999999999999999999", 0, http.StatusUnprocessableEntity},
+	} {
+		t.Run(test.query, func(t *testing.T) {
+			repo := &fakeCheckoutRepository{history: checkout.OrderHistory{Page: test.page, Orders: []checkout.OrderSummary{}}}
+			h := &Handler{Checkout: repo}
+			r := httptest.NewRequest(http.MethodGet, "/api/customers/orders"+test.query, nil)
+			r = r.WithContext(context.WithValue(r.Context(), actorKey, Actor{ID: 44, Kind: "customer"}))
+			w := httptest.NewRecorder()
+			h.customerOrderHistory(w, r)
+			if w.Code != test.code || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("response = %d %s", w.Code, w.Body)
+			}
+			if test.code != http.StatusOK {
+				if repo.actorID != 0 {
+					t.Fatal("repository called with invalid pagination")
+				}
+				return
+			}
+			if repo.actorID != 44 || repo.page != test.page {
+				t.Fatalf("repository received customer=%d page=%d", repo.actorID, repo.page)
+			}
+		})
+	}
 }
 
 func TestCustomerCheckoutHandlerCreateRetryAndReceipt(t *testing.T) {

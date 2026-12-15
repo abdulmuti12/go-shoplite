@@ -46,13 +46,17 @@ func receiptFromRecord(db *gorm.DB, record checkoutRecord) (receipt checkout.Rec
 	}
 	// The receipt JSON is an immutable checkout snapshot. Payment state is
 	// mutable, so always refresh it from the transaction owned by this receipt.
-	var payment struct{ PaymentStatus, Status, TransactionCode string }
-	if err = db.Table("checkout_payments").Select("payment_status", "status", "transaction_code").Where("id = ?", record.TransactionID).Take(&payment).Error; err != nil {
+	var payment struct {
+		PaymentStatus, Status, TransactionCode string
+		checkout.Fulfillment
+	}
+	if err = db.Table("checkout_payments").Select("payment_status", "status", "transaction_code", "can_cancel", "payment_due_at", "tracking_number", "tracking_courier", "shipped_at", "delivered_at", "refunded_at").Where("id = ?", record.TransactionID).Take(&payment).Error; err != nil {
 		return receipt, err
 	}
 	receipt.PaymentStatus = payment.PaymentStatus
 	receipt.Status = payment.Status
 	receipt.TransactionCode = payment.TransactionCode
+	receipt.Fulfillment = payment.Fulfillment
 	return receipt, nil
 }
 
@@ -66,6 +70,43 @@ func (r Checkouts) Receipt(ctx context.Context, customerID uint64, requestID str
 		return receipt, err
 	}
 	return receiptFromRecord(db, record)
+}
+
+func (r Checkouts) History(ctx context.Context, customerID uint64, page int) (checkout.OrderHistory, error) {
+	var rows []struct {
+		RequestID, ReceiptJSON, TransactionCode, Status, PaymentStatus string
+		ShippingCost, TotalPayment                                     int64
+		checkout.Fulfillment
+	}
+	const pageSize = checkout.HistoryPageSize
+	err := r.DB.WithContext(ctx).Table("customer_checkouts AS c").
+		Select("c.request_id, c.receipt_json, payment.transaction_code, payment.status, payment.payment_status, payment.shipping_cost, payment.total_payment, payment.can_cancel, payment.payment_due_at, payment.tracking_number, payment.tracking_courier, payment.shipped_at, payment.delivered_at, payment.refunded_at").
+		Joins("JOIN checkout_payments AS payment ON payment.id = c.transaction_id").
+		Where("c.customer_id = ?", customerID).
+		Order("c.transaction_id DESC").Offset((page - 1) * pageSize).Limit(pageSize + 1).Scan(&rows).Error
+	if err != nil {
+		return checkout.OrderHistory{}, err
+	}
+	result := checkout.OrderHistory{Page: page, HasMore: len(rows) > pageSize}
+	if result.HasMore {
+		rows = rows[:pageSize]
+	}
+	result.Orders = make([]checkout.OrderSummary, 0, len(rows))
+	for _, row := range rows {
+		var order checkout.OrderSummary
+		if err := json.Unmarshal([]byte(row.ReceiptJSON), &order); err != nil {
+			return checkout.OrderHistory{}, err
+		}
+		order.RequestID = row.RequestID
+		order.TransactionCode = row.TransactionCode
+		order.Status = row.Status
+		order.PaymentStatus = row.PaymentStatus
+		order.ShippingCost = row.ShippingCost
+		order.TotalPayment = row.TotalPayment
+		order.Fulfillment = row.Fulfillment
+		result.Orders = append(result.Orders, order)
+	}
+	return result, nil
 }
 
 func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Input) (checkout.Receipt, bool, error) {
@@ -151,6 +192,7 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 			receipt.Quantity += line.Quantity
 			receipt.Subtotal += line.Subtotal
 		}
+		due := time.Now().UTC().Add(checkout.PaymentWindow).Truncate(time.Millisecond)
 		payment := struct {
 			ID, OrderID, AddressID                 uint64
 			TotalPayment                           int64
@@ -158,11 +200,12 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 			ShippingCost                           int64
 			ShippingCourier, ShippingService       string
 			ShippingServiceName, ShippingETD       string
+			PaymentDueAt                           time.Time
 			CreatedAt, UpdatedAt                   time.Time
 		}{OrderID: orderIDs[0], AddressID: addressID, TotalPayment: receipt.Subtotal + receipt.ShippingCost,
 			ShippingCost: receipt.ShippingCost, ShippingCourier: receipt.ShippingCourier,
 			ShippingService: receipt.ShippingService, ShippingServiceName: receipt.ShippingName, ShippingETD: receipt.ShippingETD,
-			TransactionCode: receipt.TransactionCode, Status: receipt.Status, PaymentStatus: receipt.PaymentStatus}
+			TransactionCode: receipt.TransactionCode, Status: receipt.Status, PaymentStatus: receipt.PaymentStatus, PaymentDueAt: due}
 		if err := tx.Table("transaction").Create(&payment).Error; err != nil {
 			return err
 		}
@@ -177,6 +220,7 @@ func (r Checkouts) Place(ctx context.Context, customerID uint64, in checkout.Inp
 			receipt.Items = lines
 		}
 		receipt.TotalPayment = receipt.Subtotal + receipt.ShippingCost
+		receipt.Fulfillment = checkout.Fulfillment{CanCancel: true, PaymentDueAt: &due}
 		snapshot, err := json.Marshal(receipt)
 		if err != nil {
 			return err

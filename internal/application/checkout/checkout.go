@@ -96,6 +96,7 @@ type ReceiptItem struct {
 }
 
 type Receipt struct {
+	Fulfillment
 	TransactionCode string        `json:"transaction_code"`
 	RequestID       string        `json:"request_id"`
 	OrderCode       string        `json:"order_code"`
@@ -118,6 +119,30 @@ type Receipt struct {
 type Repository interface {
 	Place(context.Context, uint64, Input) (Receipt, bool, error)
 	Receipt(context.Context, uint64, string) (Receipt, error)
+	History(context.Context, uint64, int) (OrderHistory, error)
+}
+
+const HistoryPageSize = 10
+
+type OrderSummary struct {
+	Fulfillment
+	RequestID       string        `json:"request_id"`
+	TransactionCode string        `json:"transaction_code"`
+	OrderCode       string        `json:"order_code"`
+	ProductName     string        `json:"product_name"`
+	Quantity        int32         `json:"quantity"`
+	Subtotal        int64         `json:"subtotal"`
+	ShippingCost    int64         `json:"shipping_cost"`
+	TotalPayment    int64         `json:"total_payment"`
+	Status          string        `json:"status"`
+	PaymentStatus   string        `json:"payment_status"`
+	Items           []ReceiptItem `json:"items,omitempty"`
+}
+
+type OrderHistory struct {
+	Orders  []OrderSummary `json:"orders"`
+	Page    int            `json:"page"`
+	HasMore bool           `json:"has_more"`
 }
 
 type PaymentConfirmer interface {

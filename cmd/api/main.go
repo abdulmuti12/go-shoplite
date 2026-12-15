@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/adapters/repository/gormrepo"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/adapters/transport/httpapi"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/catalog"
@@ -45,6 +46,7 @@ func main() {
 	h := httpapi.New(&crud.Service{Repo: repo, Definitions: definitions}, catalog.Service{Repository: gormrepo.Catalog{DB: db}}, idservice, reset, aux, roles.Service{Repo: idrepo}, cfg, ttl)
 	h.Checkout = gormrepo.Checkouts{DB: db}
 	h.Payments = repo
+	h.Lifecycle = repo
 	h.Regions = gormrepo.Regions{DB: db}
 	h.Addresses = repo
 
@@ -61,6 +63,21 @@ func main() {
 	apiMux.Handle("/", api)
 
 	server := &http.Server{Addr: cfg.Addr, Handler: apiMux, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 80 * time.Second, WriteTimeout: 85 * time.Second, IdleTimeout: 60 * time.Second}
+	go expirePendingOrders(repo)
 	log.Printf("API listening on %s, %d routes, pool open/idle=%d/%d, cache ttl=%s, rate=%d/min burst=%d", cfg.Addr, len(h.Routes), cfg.DBMaxOpenConns, cfg.DBMaxIdleConns, ttl, cfg.RateLimitPerMin, cfg.RateLimitBurst)
 	log.Fatal(server.ListenAndServe())
+}
+
+func expirePendingOrders(repo gormrepo.Records) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		err := repo.ExpirePendingOrders(ctx)
+		cancel()
+		if err != nil {
+			log.Printf("expire pending orders: %v", err)
+		}
+		<-ticker.C
+	}
 }

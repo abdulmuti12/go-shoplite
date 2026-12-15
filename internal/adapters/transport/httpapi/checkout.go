@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime"
 	"net/http"
+	"strconv"
 
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/checkout"
 )
@@ -94,6 +96,25 @@ func (h *Handler) customerCheckout(w http.ResponseWriter, r *http.Request, reque
 		status = http.StatusCreated
 	}
 	jsonOut(w, status, map[string]any{"success": true, "message": "Pesanan diterima.", "data": receipt, "status": status})
+}
+
+func (h *Handler) customerOrderHistory(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	page := 1
+	if values, supplied := r.URL.Query()["page"]; supplied {
+		value, err := strconv.Atoi(values[0])
+		if len(values) != 1 || err != nil || value < 1 || value > math.MaxInt/checkout.HistoryPageSize {
+			writeErr(w, http.StatusUnprocessableEntity, "Validation Error", "Nomor halaman pesanan tidak valid.")
+			return
+		}
+		page = value
+	}
+	history, err := h.Checkout.History(r.Context(), ActorFrom(r.Context()).ID, page)
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+	success(w, history, "Riwayat pesanan ditemukan.")
 }
 
 func (h *Handler) checkoutError(w http.ResponseWriter, err error) {

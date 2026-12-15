@@ -19,6 +19,10 @@ func (h *Handler) special(w http.ResponseWriter, r *http.Request, route Route, a
 	switch act {
 	case "checkout", "checkout-receipt":
 		h.customerCheckout(w, r, args["id"])
+	case "checkout-history":
+		h.customerOrderHistory(w, r)
+	case "checkout-cancel":
+		h.cancelCustomerOrder(w, r, args["id"])
 		return
 	case "admin-login", "customer-login", "register", "admin-me", "customer-me", "logout", "change-password", "social-register", "social-login":
 		h.auth(w, r, act)
@@ -126,6 +130,8 @@ func (h *Handler) special(w http.ResponseWriter, r *http.Request, route Route, a
 		return
 	case "transaction-confirm-payment":
 		h.confirmTransactionPayment(w, r, args["id"])
+	case "transaction-fulfillment":
+		h.changeOrderFulfillment(w, r, args["id"], args["operation"])
 		return
 	case "dashboard":
 		key := "dashboard:counts"
@@ -351,7 +357,7 @@ func (h *Handler) confirmTransactionPayment(w http.ResponseWriter, r *http.Reque
 		writeErr(w, 404, "Data tidak ditemukan", e.Error())
 		return
 	}
-	if errors.Is(e, checkout.ErrPaymentNotWaiting) {
+	if errors.Is(e, checkout.ErrPaymentNotWaiting) || errors.Is(e, checkout.ErrPaymentDue) {
 		writeErr(w, 409, "Gagal konfirmasi pembayaran", e.Error())
 		return
 	}

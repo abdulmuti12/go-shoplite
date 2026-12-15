@@ -54,7 +54,7 @@ func TestPlaceGroupsCartIntoOnePayment(t *testing.T) {
 					WillReturnResult(sqlmock.NewResult(0, 1))
 			}
 			mock.ExpectExec("INSERT INTO `transaction`.*shipping_cost.*").
-				WithArgs(101, addressID, 418000, sqlmock.AnyArg(), "pending", checkout.PaymentWaiting, 18000, "jne", "REG", "JNE Regular", "2-3 hari", sqlmock.AnyArg(), sqlmock.AnyArg()).
+				WithArgs(101, addressID, 418000, sqlmock.AnyArg(), "pending", checkout.PaymentWaiting, 18000, "jne", "REG", "JNE Regular", "2-3 hari", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 				WillReturnResult(sqlmock.NewResult(17, 1))
 			links := mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `checkout_transaction_orders` (`order_id`,`transaction_id`) VALUES (?,?),(?,?),(?,?)")).
 				WithArgs(101, 17, 102, 17, 103, 17)

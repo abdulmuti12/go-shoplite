@@ -6,6 +6,7 @@ import (
 	"github.com/theluxuryasia/api-backend-lap-go/internal/application/roles"
 	"github.com/theluxuryasia/api-backend-lap-go/internal/platform/config"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -44,6 +45,15 @@ func TestCriticalRoutesRegistered(t *testing.T) {
 		if !found {
 			t.Fatalf("missing %s %s", want.Method, want.Pattern)
 		}
+	}
+}
+
+func TestCustomerOrderHistoryRequiresAuthentication(t *testing.T) {
+	h := New(nil, catalog.Service{}, identity.Service{}, identity.ResetService{}, nil, roles.Service{}, config.Config{}, time.Minute)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/customers/orders", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/customers/orders without auth = %d, want 401", w.Code)
 	}
 }
 

@@ -1,5 +1,33 @@
 # CHANGELOG_FIXES — API_BACKEND_GORMs
 
+### Fix #12 — Pesanan pasca-checkout punya status dan pelepasan stok
+
+| Item | Detail |
+|---|---|
+| Tanggal | 2026-12-14 |
+| File | `migrations/0011_checkout_lifecycle.up.sql`, checkout, transaksi, dan pekerja kedaluwarsa |
+| Masalah | Checkout memotong stok untuk reservasi, tanpa proses melepasnya saat pesanan batal atau kedaluwarsa. Resi dan refund juga belum tercatat. |
+| Akar | Transaksi hanya mendukung konfirmasi pembayaran. Tidak ada tenggat ataupun aturan transisi setelah pembayaran. |
+| Fix | Reservasi checkout baru berlaku 24 jam. Pembatalan dan expiry melepas stok secara atomik. Pengiriman menyimpan kurir dan resi. Refund manual sebelum kirim melepas stok, sedangkan refund setelah kirim hanya melepas stok jika barang sudah kembali. |
+| Verifikasi | Go test lulus. Fixture dua produk membuktikan checkout yang lewat tenggat menolak pembayaran, pekerja mengembalikan stok, race konfirmasi dan cancel menghasilkan HTTP 200 dan 409, serta kegagalan update stok produk kedua membatalkan perubahan pada produk pertama. |
+| Pelajaran | Terapkan penguncian transaksi dan urutan produk yang sama untuk checkout dan pengembalian stok. Gunakan alias SQL `line_count`; alias `lines` ditolak MariaDB. |
+| Log Keyword | `payment_due_at`, `expire pending orders`, `fulfillment`, `return_received` |
+| Deploy | Migrasi 0011 dan API 8080 aktif di XAMPP lokal. Checkout lama tidak diberi tenggat otomatis. |
+
+### Fix #11 — Riwayat checkout dapat diambil berdasarkan akun
+
+| Item | Detail |
+|---|---|
+| Tanggal | 2026-12-14 |
+| File | API customer, repository checkout, dan dokumentasi customer |
+| Masalah | Customer kehilangan daftar pesanan ketika pindah perangkat atau menghapus data browser. |
+| Akar | Backend hanya menyediakan bukti per request ID dari browser. |
+| Fix | Tambah GET `/api/customers/orders` dengan JWT. Ambil checkout milik akun, gabungkan dengan status pembayaran terkini, dan tampilkan 10 pesanan per halaman. |
+| Verifikasi | Tes Go lulus. Database uji mencatat 12 checkout dalam halaman berukuran 10 dan 2. Akun lain hanya melihat pesanannya sendiri dan mendapat HTTP 404 jika membuka bukti milik akun pertama. Endpoint tanpa sesi mengembalikan HTTP 401. |
+| Pelajaran | Riwayat bersumber dari catatan checkout milik akun dan status dari transaksi pembayaran. |
+| Log Keyword | `checkout-history`, `customer_checkouts`, `/api/customers/orders` |
+| Deploy | API XAMPP lokal diperbarui pada port 8080. Skema yang sudah ada dipakai. |
+
 ### Fix #10 — Simpan ongkir dan total transaksi final
 
 | Item | Detail |

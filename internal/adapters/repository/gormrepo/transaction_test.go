@@ -42,7 +42,7 @@ func TestReceiptRefreshesMutablePaymentStatus(t *testing.T) {
 	record := checkoutRecord{CustomerID: 44, RequestID: id, RequestHash: "hash", TransactionID: 17, ReceiptJSON: string(snapshot)}
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `customer_checkouts` WHERE customer_id = ? AND request_id = ? LIMIT ?")).
 		WithArgs(uint64(44), id, 1).WillReturnRows(checkoutRecordRows(record))
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status`,`status`,`transaction_code` FROM `checkout_payments` WHERE id = ? LIMIT ?")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status`,`status`,`transaction_code`,`can_cancel`,`payment_due_at`,`tracking_number`,`tracking_courier`,`shipped_at`,`delivered_at`,`refunded_at` FROM `checkout_payments` WHERE id = ? LIMIT ?")).
 		WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"payment_status"}).AddRow(checkout.PaymentManual))
 
 	receipt, err := (Checkouts{DB: db}).Receipt(context.Background(), 44, id)
@@ -92,7 +92,7 @@ func TestPlaceReplayRefreshesMutablePaymentStatus(t *testing.T) {
 		WithArgs(uint64(44), 1).WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("active"))
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `customer_checkouts` WHERE customer_id = ? AND request_id = ? LIMIT ?")).
 		WithArgs(uint64(44), in.RequestID, 1).WillReturnRows(checkoutRecordRows(record))
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status`,`status`,`transaction_code` FROM `checkout_payments` WHERE id = ? LIMIT ?")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status`,`status`,`transaction_code`,`can_cancel`,`payment_due_at`,`tracking_number`,`tracking_courier`,`shipped_at`,`delivered_at`,`refunded_at` FROM `checkout_payments` WHERE id = ? LIMIT ?")).
 		WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"payment_status"}).AddRow(checkout.PaymentManual))
 	mock.ExpectCommit()
 
@@ -108,7 +108,7 @@ func TestPlaceReplayRefreshesMutablePaymentStatus(t *testing.T) {
 func TestConfirmPaymentCommitsTransactionAndOrderTogether(t *testing.T) {
 	db, mock := mockGorm(t)
 	mock.ExpectBegin()
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_status` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_due_at` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
 		WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"id", "order_id", "payment_status"}).AddRow(17, 23, checkout.PaymentWaiting))
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status` FROM `checkout_payments` WHERE id = ? LIMIT ?")).WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"payment_status"}).AddRow(checkout.PaymentWaiting))
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id` FROM `order` WHERE id = ? LIMIT ? FOR UPDATE")).
@@ -136,7 +136,7 @@ func TestConfirmPaymentCommitsTransactionAndOrderTogether(t *testing.T) {
 func TestConfirmPaymentRollsBackWhenOrderUpdateFails(t *testing.T) {
 	db, mock := mockGorm(t)
 	mock.ExpectBegin()
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_status` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_due_at` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
 		WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"id", "order_id", "payment_status"}).AddRow(17, 23, checkout.PaymentWaiting))
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status` FROM `checkout_payments` WHERE id = ? LIMIT ?")).WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"payment_status"}).AddRow(checkout.PaymentWaiting))
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id` FROM `order` WHERE id = ? LIMIT ? FOR UPDATE")).
@@ -162,7 +162,7 @@ func TestConfirmPaymentRollsBackWhenOrderUpdateFails(t *testing.T) {
 func TestConfirmPaymentRejectsFinalizedStatusWithoutWrites(t *testing.T) {
 	db, mock := mockGorm(t)
 	mock.ExpectBegin()
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_status` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_due_at` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
 		WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"id", "order_id", "payment_status"}).AddRow(17, 23, checkout.PaymentPaid))
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status` FROM `checkout_payments` WHERE id = ? LIMIT ?")).WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"payment_status"}).AddRow(checkout.PaymentPaid))
 	mock.ExpectRollback()
@@ -187,7 +187,7 @@ func TestConfirmPaymentRejectsMissingOrConcurrentTransaction(t *testing.T) {
 	t.Run("missing", func(t *testing.T) {
 		db, mock := mockGorm(t)
 		mock.ExpectBegin()
-		mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_status` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
+		mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_due_at` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
 			WithArgs(uint64(17), 1).WillReturnError(gorm.ErrRecordNotFound)
 		mock.ExpectRollback()
 		_, err := NewRecords(db).ConfirmPayment(context.Background(), 17)
@@ -202,7 +202,7 @@ func TestConfirmPaymentRejectsMissingOrConcurrentTransaction(t *testing.T) {
 	t.Run("no waiting payments updated", func(t *testing.T) {
 		db, mock := mockGorm(t)
 		mock.ExpectBegin()
-		mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_status` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
+		mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`,`order_id`,`payment_due_at` FROM `transaction` WHERE id = ? LIMIT ? FOR UPDATE")).
 			WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"id", "order_id", "payment_status"}).AddRow(17, 23, checkout.PaymentWaiting))
 		mock.ExpectQuery(regexp.QuoteMeta("SELECT `payment_status` FROM `checkout_payments` WHERE id = ? LIMIT ?")).
 			WithArgs(uint64(17), 1).WillReturnRows(sqlmock.NewRows([]string{"payment_status"}).AddRow(checkout.PaymentWaiting))

@@ -255,6 +255,9 @@ Terapkan migrasi sampai `0010_transaction_shipping.up.sql` sebelum menjalankan v
 | --- | --- | --- |
 | POST | `/api/customers/checkout` | HTTP 201 saat pesanan dibuat dan HTTP 200 untuk pengulangan permintaan yang sama. |
 | GET | `/api/customers/checkout/{request_id}` | HTTP 200 dengan bukti pesanan milik customer yang terautentikasi. |
+| GET | `/api/customers/orders?page=1` | HTTP 200 dengan riwayat checkout untuk akun dari JWT. `data` berisi `orders`, `page`, dan `has_more`. Riwayat diurutkan dari terbaru, 10 pesanan per halaman. |
+
+Riwayat memuat kode transaksi, rincian item, total, dan status pembayaran terkini. Gunakan `request_id` dari setiap entri untuk membuka bukti pesanan. Akun tanpa checkout menerima `orders: []`.
 
 Kirim satu dari `address_id` milik customer atau `shipping_address` baru. Alamat baru disimpan saat pesanan berhasil dibuat. Gunakan UUID baru untuk setiap pesanan dan pertahankan UUID serta isi request yang sama saat pengiriman ulang.
 
@@ -286,3 +289,28 @@ HTTP 401 berarti sesi tidak valid, 403 berarti akun tidak aktif, dan 404 berarti
 Pengujian integrasi dapat dijalankan dengan `python3 scripts/verify_checkout.py --socket /path/to/test/mysql.sock`. Siapkan database sementara bernama `shoplite_checkout_test` yang telah dimigrasi, backend pada port 18194, dan frontend pada port 13194 yang terhubung ke backend tersebut. Skrip membuat data uji dan memeriksa rollback, akses lintas customer, perubahan harga, stok serentak, dan pengulangan permintaan.
 
 Rujukan implementasi tersedia di [router](../internal/adapters/transport/httpapi/router.go), [handler autentikasi](../internal/adapters/transport/httpapi/auth.go), [handler wilayah dan konten](../internal/adapters/transport/httpapi/special.go), [handler katalog](../internal/adapters/transport/httpapi/crud.go), dan [pemetaan respons](../internal/adapters/transport/httpapi/presenter.go).
+
+## Setelah checkout
+
+Terapkan migrasi `0011_checkout_lifecycle.up.sql` sebelum menjalankan API. Checkout baru
+mereservasi stok saat dibuat dan memberi waktu 24 jam untuk pembayaran. Pekerja
+API memeriksa pesanan kedaluwarsa setiap menit. Konfirmasi pembayaran setelah
+batas waktu ditolak meskipun pemeriksaan berikutnya belum berjalan. Pesanan lama
+tanpa tenggat tetap bisa dibatalkan jika belum dibayar.
+
+| Method | Endpoint | Akses dan hasil |
+|---|---|---|
+| POST | `/api/customers/checkout/{request_id}/cancel` | JWT pemilik checkout. Pesanan yang belum dibayar dibatalkan dan stok kembali. |
+| POST | `/api/admins/transaction/{id}/fulfillment/cancel` | JWT admin. Kirim `{}` untuk membatalkan checkout yang belum dibayar. |
+| POST | `/api/admins/transaction/{id}/fulfillment/ship` | JWT admin. Kirim `tracking_courier` dan `tracking_number` untuk mencatat resi checkout yang sudah lunas. |
+| POST | `/api/admins/transaction/{id}/fulfillment/deliver` | JWT admin. Kirim `{}` untuk menandai kiriman diterima. |
+| POST | `/api/admins/transaction/{id}/fulfillment/refund` | JWT admin. Catat refund penuh setelah dana dikembalikan melalui kanal pembayaran. Untuk pesanan yang sudah dikirim, set `return_received: true` jika barang fisik telah diterima kembali. |
+
+Pembatalan dan kedaluwarsa mengembalikan stok sekali. Refund sebelum pengiriman
+juga mengembalikan stok. Refund setelah pengiriman mengembalikan stok ketika
+`return_received` bernilai `true`. Checkout lama yang dibayar sebagian tidak
+dapat dibatalkan lewat alur otomatis.
+
+Bukti dan riwayat pesanan menyertakan `payment_due_at`, `can_cancel`, nomor
+resi, nama kurir, dan waktu pengiriman, penerimaan, atau pencatatan refund
+jika tersedia. Status yang menolak tindakan menghasilkan HTTP 409.
